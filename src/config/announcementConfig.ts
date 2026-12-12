@@ -10,15 +10,4 @@ export const announcementConfig: AnnouncementConfig = {
 
 	// 是否允许用户关闭公告
 	closable: true,
-
-	link: {
-		// 启用链接
-		enable: false,
-		// 链接文本
-		text: "去看看",
-		// 链接 URL
-		url: "https://acg.yingzhu.xyz/",
-		// 外部链接
-		external: true,
-	},
 };

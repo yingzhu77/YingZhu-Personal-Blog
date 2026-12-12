@@ -19,14 +19,16 @@ let activeId: string | null = $state(null);
 let switchingId: string | null = $state(null);
 let covers: Record<string, string> = $state({});
 let isPlaying = $state(false);
+let switchError = $state("");
 
 onMount(() => {
 	if (typeof window === "undefined") return;
 	if (window.__fireflyMusic) {
 		const state = window.__fireflyMusic.getState();
 		activeId = state.currentPlaylistId;
+		switchingId = state.switchingId;
 		isPlaying = state.isPlaying;
-		if (state.playlist?.[0]?.pic) {
+		if (state.currentPlaylistId && state.playlist?.[0]?.pic) {
 			covers[state.currentPlaylistId] = state.playlist[0].pic;
 		}
 
@@ -37,38 +39,53 @@ onMount(() => {
 		};
 		const onSwitched = (e: CustomEvent) => {
 			switchingId = null;
+			if (e.detail.error) {
+				switchError = e.detail.message;
+				return;
+			}
 			if (e.detail.playlistId) {
 				activeId = e.detail.playlistId;
 				if (e.detail.cover) covers[e.detail.playlistId] = e.detail.cover;
 			}
 		};
 		const onSwitching = (e: CustomEvent) => {
+			switchError = "";
 			switchingId = e.detail.playlistId;
 		};
 		const onPlayState = (e: CustomEvent) => {
 			isPlaying = e.detail.isPlaying;
 		};
 
-		window.addEventListener("fm:init", onInit as EventListener);
+		const listeners = new AbortController();
+		const options = { signal: listeners.signal };
+		window.addEventListener("fm:init", onInit as EventListener, options);
 		window.addEventListener(
 			"fm:playlist-switched",
 			onSwitched as EventListener,
+			options,
 		);
 		window.addEventListener(
 			"fm:playlist-switching",
 			onSwitching as EventListener,
+			options,
 		);
-		window.addEventListener("fm:play-state", onPlayState as EventListener);
+		window.addEventListener(
+			"fm:play-state",
+			onPlayState as EventListener,
+			options,
+		);
 
 		// 后台预加载非活跃歌单封面（每 600ms 一个，不阻塞首屏）
-		const otherPls = playlists.filter((p) => p.id !== activeId);
+		const otherPls = playlists.filter((p) => p.id !== activeId && !p.cover);
+		const timers: number[] = [];
 		let delay = 0;
 		for (const pl of otherPls) {
 			delay += 600;
-			setTimeout(async () => {
+			const timer = window.setTimeout(async () => {
 				if (
 					covers[pl.id] ||
-					typeof window === "undefined" ||
+					switchingId === pl.id ||
+					(!activeId && pl.default) ||
 					!window.__fireflyMusic
 				)
 					return;
@@ -77,9 +94,14 @@ onMount(() => {
 					pl.type,
 					pl.id_meting,
 				);
-				if (pic) covers[pl.id] = pic;
+				if (pic && !listeners.signal.aborted) covers[pl.id] = pic;
 			}, delay);
+			timers.push(timer);
 		}
+		return () => {
+			listeners.abort();
+			for (const timer of timers) window.clearTimeout(timer);
+		};
 	}
 });
 
@@ -91,9 +113,7 @@ function switchTo(pl: PlaylistCardData) {
 }
 
 function coverSrc(pl: PlaylistCardData): string {
-	if (covers[pl.id]) return covers[pl.id];
-	if (pl.cover) return pl.cover;
-	return "";
+	return covers[pl.id] ?? pl.cover;
 }
 
 function handleKeydown(e: KeyboardEvent, pl: PlaylistCardData) {
@@ -115,6 +135,8 @@ function handleKeydown(e: KeyboardEvent, pl: PlaylistCardData) {
         onclick={() => switchTo(pl)}
         onkeydown={(e) => handleKeydown(e, pl)}
         role="button"
+        aria-pressed={activeId === pl.id}
+        aria-busy={switchingId === pl.id}
         tabindex="0"
         aria-label="切换到歌单 {pl.name}"
       >
@@ -123,7 +145,13 @@ function handleKeydown(e: KeyboardEvent, pl: PlaylistCardData) {
           <!-- 旋转层：封面图片填满 -->
           <div class="record-disc" class:spinning={activeId === pl.id && isPlaying}>
             {#if coverSrc(pl)}
-              <img src={coverSrc(pl)} alt={pl.name} class="record-cover" loading="lazy" />
+              <img
+                src={coverSrc(pl)}
+                alt={pl.name}
+                class="record-cover"
+                loading="lazy"
+                onerror={() => { covers[pl.id] = ""; }}
+              />
             {:else}
               <div class="record-placeholder">
                 <Icon icon="material-symbols:album" class="text-[2rem] opacity-25" />
@@ -158,6 +186,7 @@ function handleKeydown(e: KeyboardEvent, pl: PlaylistCardData) {
       </div>
     {/each}
   </div>
+  <p class="text-xs text-(--btn-content) mt-1 empty:hidden" role="status">{switchError}</p>
 </div>
 
 <style>

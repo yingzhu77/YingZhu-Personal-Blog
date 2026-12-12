@@ -37,6 +37,9 @@ jobs:
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
 
+      - name: Test music playback and failover
+        run: node --test tests/music-player.test.mjs
+
       - name: Run Astro Check
         run: pnpm astro check
 

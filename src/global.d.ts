@@ -22,7 +22,11 @@ declare global {
 		};
 		__fireflyMusic?: {
 			init: () => Promise<void>;
+			switchPlaylist: (id: string) => Promise<void>;
+			fetchCover: (server: string, type: string, id: string) => Promise<string>;
 			getState: () => {
+				currentPlaylistId: string | null;
+				switchingId: string | null;
 				playlist: Array<{
 					name: string;
 					artist: string;
@@ -39,6 +43,7 @@ declare global {
 					lrc?: string;
 				} | null;
 				isPlaying: boolean;
+				pending: boolean;
 				playMode: number;
 				volume: number;
 				isMuted: boolean;

@@ -1,5 +1,7 @@
 import type { MusicPlayerConfig } from "../types/config";
 
+const backupApi = "https://api.injahow.cn/meting/?server=netease";
+
 // 音乐播放器配置
 export const musicPlayerConfig: MusicPlayerConfig = {
 	// 禁用音乐播放器方法：
@@ -40,6 +42,8 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 			"https://api.injahow.cn/meting/?server=:server&type=:type&id=:id",
 			"https://api.moeyao.cn/meting/?server=:server&type=:type&id=:id",
 		],
+		// 上述两个备用节点均不支持 type=album。
+		albumFallbackApis: [],
 		audioApis: [
 			"https://api.injahow.cn/meting/?server=:server&type=url&id=:id",
 			"https://api.moeyao.cn/meting/?server=:server&type=url&id=:id",
@@ -75,6 +79,22 @@ export const musicPlayerConfig: MusicPlayerConfig = {
 			type: "album",
 			id_meting: "35670522",
 			default: true,
+			// 仅在专辑列表不可用时读取。保留歌曲 ID，不保存临时音频直链。
+			fallbackTracks: [
+				["487527978", "夏陰、ピアノを弾く"],
+				["487527979", "カトレア"],
+				["487527980", "言って。"],
+				["487527981", "あの夏に咲け"],
+				["487527982", "飛行"],
+				["487527983", "靴の花火"],
+				["487527984", "雲と幽霊"],
+			].map(([id, name]) => ({
+				name,
+				artist: "ヨルシカ",
+				url: `${backupApi}&type=url&id=${id}`,
+				pic: `${backupApi}&type=pic&id=19162288649094546`,
+				lrc: `${backupApi}&type=lrc&id=${id}`,
+			})),
 		},
 		{
 			id: "starrail-songs",

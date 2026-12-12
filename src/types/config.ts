@@ -701,6 +701,8 @@ export type MusicPlayerConfig = {
 
 		// 备用 API 配置（当主 API 失败时使用）
 		fallbackApis?: string[];
+		// 支持专辑列表的备用节点，未指定时沿用 fallbackApis
+		albumFallbackApis?: string[];
 	};
 
 	// 本地音乐配置（当 mode 为 'local' 时使用）
@@ -723,6 +725,13 @@ export type MusicPlayerConfig = {
 		server?: "netease" | "tencent" | "kugou" | "xiami" | "baidu";
 		type?: "playlist" | "album" | "song";
 		id_meting?: string; // Meting 歌单/专辑 ID
+		fallbackTracks?: Array<{
+			name: string;
+			artist: string;
+			url: string;
+			pic?: string;
+			lrc?: string;
+		}>;
 		default?: boolean; // 是否为默认歌单（初始加载时播放）
 	}>;
 };

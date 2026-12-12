@@ -94,7 +94,7 @@ const playlists = (musicPlayerConfig.playlists ?? []).map((pl) => ({
 	id_meting: pl.id_meting ?? "",
 	default: pl.default ?? false,
 }));
-const hasPlaylists = playlists.length > 0;
+const hasPlaylists = !isLocal && playlists.length > 0;
 ---
 
 <MainGridLayout title={title} description={description}>
