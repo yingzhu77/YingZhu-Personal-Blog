@@ -1,7 +1,13 @@
 # 博客维护指南
 
-> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-06-23  
+> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-12-13
 > 项目变更记录统一维护在 [BLOG_REBUILD_PLAN.md](./BLOG_REBUILD_PLAN.md)，本指南不再重复记录历史变更。
+
+### 接手入口
+
+- 先看 `git status -sb`、`git log -3 --oneline`，再对照 [master 的构建记录](https://github.com/yingzhu77/YingZhu-Personal-Blog/actions?query=branch%3Amaster) 和正式域名。源码在 `master`，不要直接编辑 `pages` 或 `dist/`。
+- 当前重点是 [分享页](https://yingzhu.xyz/share/) 的音乐播放。维护歌单看下方「音乐分享」，检查与部署看第 11 节。优先在手机真机验证点击播放、切歌、切换歌单以及跨页面播放。
+- 只有默认专辑有备用曲目清单，音频仍通过外部服务获取。其他专辑如有持续故障，再按实际需要补清单。
 
 ---
 
@@ -186,11 +192,12 @@ category: 分类名称
 
 **添加新歌单**：在网易云音乐找到歌单/专辑页，URL 中 `id=` 后的数字即为 `id_meting`。
 
-### 封面自动加载
+### 播放与故障定位
 
-- 默认歌单：初始加载时自动获取封面
-- 非默认歌单：页面空闲后后台逐张预加载（600ms 节流），滚动可见时封面已就绪
-- 封面优先使用 API 首个 track 的 `pic`（带 auth，不被 ORB 拦截）
+- 列表请求与音频请求分开排查。列表每个接口最多等待 10 秒。普通歌单可以使用 `fallbackApis`，两个现有备用节点不支持专辑查询，所以 `albumFallbackApis` 为空。默认专辑的实时查询失败时，使用 `fallbackTracks` 中的 7 首歌。更换默认专辑时一起检查曲目 ID、封面和歌手。
+- 播放网易云曲目时，按 `audioApis` 顺序尝试，再尝试列表返回的原地址，重复地址只试一次。播放启动或缓冲等待超过 12 秒会切换音源。全部失败后由用户点击重试或切歌。浏览器阻止播放时需要用户再次点击，不会轮换节点。
+- 歌单切换失败保留原歌单，可重新选择。封面缺失时显示占位唱片。未配置封面的非活跃歌单按 600ms 间隔请求封面。
+- 这是静态站，配置会随 HTML 下发。不要在客户端的 `meting.auth` 或地址中写入私有凭据。
 
 ### CD 唱片视觉
 
@@ -221,7 +228,7 @@ category: 分类名称
 
 **配置文件**：`src/config/projectsConfig.ts`
 
-每行一个项目，首页首个占据 Bento Grid 大卡片。
+项目页按配置数组倒序显示。保留 `url` 作为仓库入口，仅在服务可用时填写 `website`。移除 `website` 后，名称和 Logo 自动指向仓库。
 
 ### 配置字段
 
@@ -347,7 +354,7 @@ category: 分类名称
 | 个人头像/昵称/签名 | `src/config/profileConfig.ts` |
 | 社交链接 | `src/config/profileConfig.ts` |
 | 页脚版权 | `src/config/footerConfig.ts` |
-| 公告 | `src/config/announcementConfig.ts`（当前："(Agent)正在开发中...... Token用完，我就会死。"） |
+| 公告 | `src/config/announcementConfig.ts`（当前为《太古和其他的时间》摘录，不配置外链） |
 
 ---
 
@@ -371,11 +378,16 @@ category: 分类名称
 
 ## 11. 本地开发
 
+使用 Node.js 24（`.nvmrc`）、pnpm 9.14.4（`package.json`），首次安装运行 `pnpm install --frozen-lockfile`。
+
 ```bash
 pnpm dev          # 开发服务器 http://localhost:4321
 pnpm build        # 生产构建（含 Pagefind 索引）
+pnpm preview      # 本地预览上次生产构建
 pnpm check        # TypeScript 类型检查
-pnpm lint         # Biome 格式化 + lint
+pnpm exec biome ci ./src tests/music-player.test.mjs  # 只读检查
+node --test tests/music-player.test.mjs               # 离线模拟播放与故障切换
+pnpm lint         # 会改写 src，提交前复核差异
 pnpm icons        # 重新生成图标常量文件
 pnpm new-post     # 创建新文章
 ```
@@ -386,7 +398,7 @@ pnpm new-post     # 创建新文章
 
 **平台**：Cloudflare Workers（通过 `wrangler.toml` 配置 `[assets]` 静态部署）
 
-**推送即部署**：`git push` 到 `master` 分支后 Cloudflare 自动构建。
+**发布验收**：推送 `master` 后，按提交号核对 GitHub Actions 的 Code quality、Build and Check 和 Deploy to Pages Branch。最后一项只确认 `pages` 分支发布。Cloudflare 单独构建，需在正式域名核对更新内容。音乐改动要实际点击播放并确认进度前进，再切歌和切换歌单，不能只看页面返回 200 或播放图标。
 
 **构建命令**：`pnpm build`（标准 Astro SSG + Pagefind 搜索索引）
 
@@ -411,4 +423,4 @@ pnpm new-post     # 创建新文章
 ## 13. 已知问题
 
 - 本地开发时主页图标偶尔不显示（远程正常，疑似缓存问题）
-- 5.30.1.md 文件为待发布文章占位
+- 生产构建中 Vite 可能提示三个图集组件的 `tick` 导入未使用。客户端仍有调用，不要仅为消除服务端构建提示删除导入。
