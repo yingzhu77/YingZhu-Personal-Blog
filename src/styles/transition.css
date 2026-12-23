@@ -90,6 +90,21 @@ html.is-animating .transition-swup-fade {
    4. Navigation Progress Bar
    -------------------------------------------------------------------------- */
 
+#reading-progress {
+    position: fixed;
+    inset: 0 0 auto;
+    height: 3px;
+    z-index: 9998;
+    background: var(--primary);
+    pointer-events: none;
+    transform: scaleX(0);
+    transform-origin: left;
+}
+
+.is-page-transitioning #reading-progress {
+    visibility: hidden;
+}
+
 #progress-bar {
     --progress-height: 3px;
     --progress-duration: 8s;

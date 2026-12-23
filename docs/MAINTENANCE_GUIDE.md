@@ -1,6 +1,6 @@
 # 博客维护指南
 
-> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-12-13
+> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-12-23
 > 项目变更记录统一维护在 [BLOG_REBUILD_PLAN.md](./BLOG_REBUILD_PLAN.md)，本指南不再重复记录历史变更。
 
 ### 接手入口
@@ -74,6 +74,12 @@ category: 分类名称
 ### 当前置顶
 
 `src/content/posts/intro.md` — 引言（网站由来与定位）
+
+### 链接分享与阅读样式
+
+- `src/pages/og/[...slug].jpg.ts` 按分类选用壁纸，构建时生成 1200×630 的 `/og/posts/<slug>.jpg` 和 `/og/site.jpg`。改动壁纸文件名时同步检查映射。开关为 `siteConfig.generateOgImages`，元数据由 `src/layouts/Layout.astro` 输出。
+- 字体仅在构建时读取。[Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 通过 fontTools 固定字重 600，保留常用中西文及标点，去除 hinting，转为 WOFF。许可见 `src/assets/og/OFL.txt`。标题使用罕见字或表情时检查生成图。
+- 正文排版统一维护在 `src/styles/markdown.css`。阅读进度使用正文范围，移动端按钮布局见 `FloatingControls.astro`。
 
 ### 图片引用
 

@@ -79,4 +79,19 @@ const { headings } = Astro.props;
         bottom: 4rem;
     }
   }
+  @media (max-width: 768px) {
+    :global(body:has(.markdown-content)) .floating-controls-container {
+      flex-direction: row-reverse;
+      bottom: max(12px, env(safe-area-inset-bottom));
+      right: 12px;
+      gap: 6px;
+    }
+    .floating-controls-container :global(.floating-btn:not(.hide)) {
+      width: 46px;
+      height: 46px;
+    }
+    :global(html.reading-down body:has(.markdown-content) .floating-controls-container:not(:has(:focus-visible, .floating-toc-panel.show))) {
+      visibility: hidden;
+    }
+  }
 </style>

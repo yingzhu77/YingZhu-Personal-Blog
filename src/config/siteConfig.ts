@@ -113,8 +113,8 @@ export const siteConfig: SiteConfig = {
 	// 是否开启分享海报生成功能
 	sharePoster: true,
 
-	// OpenGraph图片功能,注意开启后要渲染很长时间，不建议本地调试的时候开启
-	generateOgImages: false,
+	// 构建时生成站点和文章分享图
+	generateOgImages: true,
 
 	// 页面开关配置 - 控制特定页面的访问权限，设为false会返回404
 	pages: {
