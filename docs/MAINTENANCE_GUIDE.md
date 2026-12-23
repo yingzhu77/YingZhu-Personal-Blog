@@ -77,6 +77,7 @@ category: 分类名称
 
 ### 链接分享与阅读样式
 
+- 文章从早到晚按分类偏好取图，同日按 ID 排序。站点预留 `siteImage`，文章依次从本分类、公共余图、其他分类剩余图中选取未用文件。全部用完后生成渐变底色卡片。按时间追加新文不会挤占旧图，补发旧文、同日改变排序、改分类或调整图库可能重排。新增偏好图请追加到 `preferences` 相应列表末尾。
 - `src/pages/og/[...slug].jpg.ts` 按分类选用壁纸，构建时生成 1200×630 的 `/og/posts/<slug>.jpg` 和 `/og/site.jpg`。改动壁纸文件名时同步检查映射。开关为 `siteConfig.generateOgImages`，元数据由 `src/layouts/Layout.astro` 输出。
 - 字体仅在构建时读取。[Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 通过 fontTools 固定字重 600，保留常用中西文及标点，去除 hinting，转为 WOFF。许可见 `src/assets/og/OFL.txt`。标题使用罕见字或表情时检查生成图。
 - 正文排版统一维护在 `src/styles/markdown.css`。阅读进度使用正文范围，移动端按钮布局见 `FloatingControls.astro`。
