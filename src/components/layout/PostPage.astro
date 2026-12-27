@@ -1,16 +1,40 @@
 ---
+import { getImage } from "astro:assets";
 import type { CollectionEntry } from "astro:content";
 import { getPostUrlBySlug } from "@utils/url-utils";
 import PostCard from "@/components/layout/PostCard.astro";
 import { siteConfig } from "@/config";
+import { getPostWallpapers } from "@/utils/post-wallpapers";
 
 const { page } = Astro.props;
 
-let delay = 0;
 const interval = 50;
 
 // 类型别名避免Fragment语法问题
 type PostEntry = CollectionEntry<"posts">;
+
+const wallpapers = new Map(
+	(await getPostWallpapers()).map(({ post, image }) => [post.id, image]),
+);
+const images = import.meta.glob<{ default: ImageMetadata }>(
+	"/src/assets/images/wallpapers/*.{avif,webp,jpg,jpeg,png}",
+);
+async function cardBackground(entry: PostEntry) {
+	const image = wallpapers.get(entry.id);
+	if (entry.data.image || !image) return;
+	const { default: src } =
+		await images[`/src/assets/images/wallpapers/${image}`]();
+	return (
+		await getImage({
+			src,
+			width: 432,
+			height: 228,
+			fit: "cover",
+			format: "webp",
+			quality: 44,
+		})
+	).src;
+}
 
 const masonryEnabled = siteConfig.postListLayout.grid.masonry;
 const columnWidth = siteConfig.postListLayout.grid.columnWidth || 280;
@@ -35,7 +59,7 @@ const initialLayoutClass =
   style={`--post-card-min-width: ${columnWidth}px;`}
 >
   {
-    page.data.map((entry: PostEntry, index: number) => (
+    page.data.map(async (entry: PostEntry, index: number) => (
       <PostCard
         entry={entry}
         title={entry.data.title}
@@ -45,13 +69,14 @@ const initialLayoutClass =
         updated={entry.data.updated}
         url={getPostUrlBySlug(entry.id)}
         image={entry.data.image}
+        background={await cardBackground(entry)}
         description={entry.data.description}
         draft={entry.data.draft}
         pinned={entry.data.pinned}
         password={!!entry.data.password}
         loading={index < 2 ? "eager" : "lazy"}
         class:list="onload-animation post-card-item"
-        style={`animation-delay: calc(var(--content-delay) + ${delay++ * interval}ms);`}
+        style={`animation-delay: calc(var(--content-delay) + ${Math.min(index, 3) * interval}ms);`}
       />
     ))
   }

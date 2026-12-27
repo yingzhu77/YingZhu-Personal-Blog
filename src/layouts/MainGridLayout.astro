@@ -17,6 +17,7 @@ import {
 	live2dModelConfig,
 	sidebarLayoutConfig,
 	siteConfig,
+	spineModelConfig,
 } from "@/config";
 import {
 	BANNER_HEIGHT,
@@ -359,23 +360,8 @@ const mobileImageNames = backgroundImages.mobile.map((path) => {
          data-hue-map={JSON.stringify(imageHueMap)}
          data-desktop-image-names={JSON.stringify(desktopImageNames)}
          data-mobile-image-names={JSON.stringify(mobileImageNames)}>
-        <!-- Mobile: 默认渲染第一张，其余放入 template 避免浏览器预加载 -->
-        {backgroundImages.mobile.length > 0 && (
-            <div class="banner-image-slot-mobile absolute inset-0 block lg:hidden">
-                <ImageWrapper
-                    alt="Mobile background image of the blog"
-                    class="object-cover h-full w-full"
-                    src={backgroundImages.mobile[0]}
-                    position={backgroundWallpaper.banner?.position}
-                    widths={[640, 750, 1080]}
-                    sizes="100vw"
-                    loading="eager"
-                    fetchpriority="high"
-                    quality={mobileQuality}
-                />
-            </div>
-        )}
-        {backgroundImages.mobile.slice(1).map((src) => (
+        <!-- 先选择可见端和壁纸，再挂载一张图片，避免浏览器抢先请求两端默认图。 -->
+        {backgroundImages.mobile.map((src) => (
             <template class="banner-tpl-mobile">
                 <ImageWrapper
                     alt="Mobile background image of the blog"
@@ -390,24 +376,7 @@ const mobileImageNames = backgroundImages.mobile.map((path) => {
                 />
             </template>
         ))}
-        <!-- Desktop: 默认渲染第一张，其余放入 template -->
-        {backgroundImages.desktop.length > 0 && (
-            <div class="banner-image-slot-desktop absolute inset-0 hidden lg:block">
-                <ImageWrapper
-                    id="banner"
-                    alt="Desktop background image of the blog"
-                    class="object-cover h-full"
-                    src={backgroundImages.desktop[0]}
-                    position={backgroundWallpaper.banner?.position}
-                    widths={[1280, 1920, 2560]}
-                    sizes="100vw"
-                    loading="eager"
-                    fetchpriority="high"
-                    quality={configQuality}
-                />
-            </div>
-        )}
-        {backgroundImages.desktop.slice(1).map((src) => (
+        {backgroundImages.desktop.map((src) => (
             <template class="banner-tpl-desktop">
                 <ImageWrapper
                     id="banner"
@@ -423,514 +392,221 @@ const mobileImageNames = backgroundImages.mobile.map((path) => {
                 />
             </template>
         ))}
+        {isBackgroundEnabled && backgroundImages.desktop[0] && (
+            <noscript>
+                <Fragment set:html={`<style>
+                    #wallpaper-wrapper:not(.mobile-hide-banner) { display: block !important; }
+                    @media (min-width: 1024px) { #wallpaper-wrapper { display: block !important; } }
+                </style>`} />
+                <ImageWrapper
+                    alt=""
+                    class="object-cover h-full w-full"
+                    src={backgroundImages.desktop[0]}
+                    position={backgroundWallpaper.banner?.position}
+                    widths={[640, 750, 1080, 1280, 1920, 2560]}
+                    sizes="100vw"
+                    loading="eager"
+                    fetchpriority="high"
+                    quality={configQuality}
+                />
+            </noscript>
+        )}
     </div>
 
-    <!-- wallpaperPool 辅助函数（必须在随机化脚本之前，供初始加载和随机切换共用） -->
-    <script is:inline data-swup-ignore-script>
-        window.__getPoolIndices = function(type) {
-            var container = document.getElementById('banner-images-container');
-            if (!container) return null;
-            try {
-                var stored = localStorage.getItem('wallpaperPool');
-                if (!stored) return null;
-                var pool = JSON.parse(stored);
-                if (!Array.isArray(pool) || pool.length === 0) return null;
-                var namesJson = type === 'desktop'
-                    ? container.dataset.desktopImageNames
-                    : container.dataset.mobileImageNames;
-                if (!namesJson) return null;
-                var names = JSON.parse(namesJson);
-                var indices = [];
-                for (var i = 0; i < names.length; i++) {
-                    if (pool.indexOf(names[i]) !== -1) {
-                        indices.push(i);
-                    }
-                }
-                return indices.length > 0 ? indices : null;
-            } catch (e) {
-                return null;
-            }
-        };
-    </script>
-
-    <!-- 客户端随机选择图片脚本 -->
-    <script is:inline data-swup-ignore-script>
-        (function randomizeBannerImage() {
-            var container = document.getElementById('banner-images-container');
-            if (!container) return;
-
-            var mobileCount = parseInt(container.dataset.mobileCount || '0', 10);
-            var desktopCount = parseInt(container.dataset.desktopCount || '0', 10);
-
-            if (mobileCount <= 1 && desktopCount <= 1) return;
-
-            // 保存 SSR 初始第一张图的 HTML，供后续轮播收集完整帧序列使用
-            if (typeof window.__bannerInitialFrameHtml === 'undefined') {
-                window.__bannerInitialFrameHtml = {};
-            }
-
-            function rememberInitialFrame(slotClass) {
-                var slot = container.querySelector('.' + slotClass);
-                if (!slot) return;
-                if (!window.__bannerInitialFrameHtml[slotClass]) {
-                    window.__bannerInitialFrameHtml[slotClass] = slot.innerHTML;
-                }
-            }
-
-            rememberInitialFrame('banner-image-slot-mobile');
-            rememberInitialFrame('banner-image-slot-desktop');
-
-            // 从 wallpaperPool 中选取随机索引，回退到全量随机
-            function pickPoolRandomIndex(type, totalCount) {
-                if (totalCount <= 1) return 0;
-                var poolIndices = window.__getPoolIndices(type);
-                if (poolIndices && poolIndices.length >= 1) {
-                    if (poolIndices.length === 1) return poolIndices[0];
-                    return poolIndices[Math.floor(Math.random() * poolIndices.length)];
-                }
-                return Math.floor(Math.random() * totalCount);
-            }
-
-            // F5 刷新重置，Swup 切换保留
-            if (typeof window.__bannerRandomIndex === 'undefined') {
-                window.__bannerRandomIndex = {
-                    mobile: pickPoolRandomIndex('mobile', mobileCount),
-                    desktop: pickPoolRandomIndex('desktop', desktopCount)
-                };
-            }
-
-            // 从 template 替换默认图片（index 0 = 已渲染的默认图，>0 = template）
-            function applyRandom(slotClass, tplClass, randomIndex) {
-                if (randomIndex === 0) return;
-                var slot = container.querySelector('.' + slotClass);
-                var templates = container.querySelectorAll('.' + tplClass);
-                if (!slot || !templates.length) return;
-                var tpl = templates[randomIndex - 1];
-                if (!tpl) return;
-                slot.innerHTML = '';
-                slot.appendChild(tpl.content.cloneNode(true));
-            }
-
-            applyRandom('banner-image-slot-mobile', 'banner-tpl-mobile', window.__bannerRandomIndex.mobile);
-            applyRandom('banner-image-slot-desktop', 'banner-tpl-desktop', window.__bannerRandomIndex.desktop);
-
-            // 共享辅助函数：根据当前显示的图片更新色相
-            window.__applyImageHue = function() {
-                var c = document.getElementById('banner-images-container');
-                if (!c) return;
-                var follow = localStorage.getItem('followImageHue');
-                if (follow === null) follow = c.dataset.followImageHue || 'true';
-                if (follow !== 'true') return;
-
-                var isDesktop = window.innerWidth >= 1024;
-                var namesJson = isDesktop ? c.dataset.desktopImageNames : c.dataset.mobileImageNames;
-                var hueMapJson = c.dataset.hueMap;
-                if (!namesJson || !hueMapJson) return;
-
-                try {
-                    var names = JSON.parse(namesJson);
-                    var hueMap = JSON.parse(hueMapJson);
-                    var idx = window.__bannerCarouselIndex
-                        ? (isDesktop ? window.__bannerCarouselIndex.desktop : window.__bannerCarouselIndex.mobile)
-                        : (isDesktop ? window.__bannerRandomIndex.desktop : window.__bannerRandomIndex.mobile);
-                    var imageName = names[idx];
-                    var hue = hueMap[imageName];
-                    if (typeof hue === 'number') {
-                        document.documentElement.style.setProperty('--hue', String(hue));
-                        localStorage.setItem('hue', String(hue));
-                    }
-                } catch (e) {}
-            };
-
-            // 初始加载时应用色相
-            window.__applyImageHue();
-        })();
-    </script>
-
-    <!-- 随机壁纸切换事件处理 -->
-    <script is:inline data-swup-ignore-script>
-        window.addEventListener('randomWallpaper', function() {
-            var container = document.getElementById('banner-images-container');
-            if (!container) return;
-
-            var mobileCount = parseInt(container.dataset.mobileCount || '0', 10);
-            var desktopCount = parseInt(container.dataset.desktopCount || '0', 10);
-
-            function pickNewIndex(current, total, type) {
-                // 优先从 wallpaperPool 中选取
-                var poolIndices = window.__getPoolIndices(type);
-                if (poolIndices && poolIndices.length >= 1) {
-                    if (poolIndices.length === 1) return poolIndices[0];
-                    var idx;
-                    do {
-                        idx = poolIndices[Math.floor(Math.random() * poolIndices.length)];
-                    } while (idx === current && poolIndices.length > 1);
-                    return idx;
-                }
-                // 回退：全部图片随机
-                if (total <= 1) return current;
-                var idx2;
-                do {
-                    idx2 = Math.floor(Math.random() * total);
-                } while (idx2 === current && total > 1);
-                return idx2;
-            }
-
-            function replaceSlot(slotClass, tplClass, newIndex) {
-                if (newIndex === 0) {
-                    // 使用初始帧 HTML
-                    var initialHtml = window.__bannerInitialFrameHtml && window.__bannerInitialFrameHtml[slotClass];
-                    var slot = container.querySelector('.' + slotClass);
-                    if (slot && initialHtml) {
-                        slot.innerHTML = initialHtml;
-                    }
-                    return;
-                }
-                var slot = container.querySelector('.' + slotClass);
-                var templates = container.querySelectorAll('.' + tplClass);
-                if (!slot || !templates.length) return;
-                var tpl = templates[newIndex - 1];
-                if (!tpl) return;
-                slot.innerHTML = '';
-                slot.appendChild(tpl.content.cloneNode(true));
-            }
-
-            if (typeof window.__bannerRandomIndex === 'undefined') {
-                window.__bannerRandomIndex = { mobile: 0, desktop: 0 };
-            }
-
-            var newMobileIdx = pickNewIndex(window.__bannerRandomIndex.mobile, mobileCount, 'mobile');
-            var newDesktopIdx = pickNewIndex(window.__bannerRandomIndex.desktop, desktopCount, 'desktop');
-
-            window.__bannerRandomIndex.mobile = newMobileIdx;
-            window.__bannerRandomIndex.desktop = newDesktopIdx;
-
-            replaceSlot('banner-image-slot-mobile', 'banner-tpl-mobile', newMobileIdx);
-            replaceSlot('banner-image-slot-desktop', 'banner-tpl-desktop', newDesktopIdx);
-
-            // 同步轮播索引
-            if (typeof window.__bannerCarouselIndex !== 'undefined') {
-                window.__bannerCarouselIndex.mobile = newMobileIdx;
-                window.__bannerCarouselIndex.desktop = newDesktopIdx;
-            }
-
-            // 更新色相
-            if (typeof window.__applyImageHue === 'function') {
-                window.__applyImageHue();
-            }
-        });
-
-        // 指定壁纸名称立即切换事件（供 WallpaperGallery 等组件调用）
-        window.addEventListener('setSpecificWallpaper', function(e) {
-            var wallpaperName = e.detail && e.detail.name;
-            if (!wallpaperName) return;
-            var container = document.getElementById('banner-images-container');
-            if (!container) return;
-
-            function findIndexByName(type) {
-                var namesJson = type === 'desktop'
-                    ? container.dataset.desktopImageNames
-                    : container.dataset.mobileImageNames;
-                if (!namesJson) return -1;
-                try {
-                    var names = JSON.parse(namesJson);
-                    for (var i = 0; i < names.length; i++) {
-                        if (names[i] === wallpaperName) return i;
-                    }
-                } catch (err) { return -1; }
-                return -1;
-            }
-
-            function replaceSlot(slotClass, tplClass, newIndex) {
-                if (newIndex === 0) {
-                    var initialHtml = window.__bannerInitialFrameHtml && window.__bannerInitialFrameHtml[slotClass];
-                    var slot = container.querySelector('.' + slotClass);
-                    if (slot && initialHtml) {
-                        slot.innerHTML = initialHtml;
-                    }
-                    return;
-                }
-                var slot = container.querySelector('.' + slotClass);
-                var templates = container.querySelectorAll('.' + tplClass);
-                if (!slot || !templates.length) return;
-                var tpl = templates[newIndex - 1];
-                if (!tpl) return;
-                slot.innerHTML = '';
-                slot.appendChild(tpl.content.cloneNode(true));
-            }
-
-            var desktopIdx = findIndexByName('desktop');
-            var mobileIdx = findIndexByName('mobile');
-
-            if (desktopIdx === -1 && mobileIdx === -1) return;
-
-            if (typeof window.__bannerRandomIndex === 'undefined') {
-                window.__bannerRandomIndex = { mobile: 0, desktop: 0 };
-            }
-
-            // 只更新找到的索引，未找到则保持当前
-            if (desktopIdx !== -1) {
-                window.__bannerRandomIndex.desktop = desktopIdx;
-                replaceSlot('banner-image-slot-desktop', 'banner-tpl-desktop', desktopIdx);
-            }
-            if (mobileIdx !== -1) {
-                window.__bannerRandomIndex.mobile = mobileIdx;
-                replaceSlot('banner-image-slot-mobile', 'banner-tpl-mobile', mobileIdx);
-            }
-
-            // 同步轮播索引
-            if (typeof window.__bannerCarouselIndex !== 'undefined') {
-                if (desktopIdx !== -1) window.__bannerCarouselIndex.desktop = desktopIdx;
-                if (mobileIdx !== -1) window.__bannerCarouselIndex.mobile = mobileIdx;
-            }
-
-            // 更新色相
-            if (typeof window.__applyImageHue === 'function') {
-                window.__applyImageHue();
-            }
-        });
-
-        // URL 动态壁纸切换事件（供 AllImagesGallery 等组件调用，支持非配置壁纸）
-        window.addEventListener('setSpecificWallpaperByUrl', function(e) {
-            var detail = e.detail || {};
-            var url = detail.url;
-            var name = detail.name;
-            var hue = detail.hue;
-            if (!url) return;
-
-            var container = document.getElementById('banner-images-container');
-            if (!container) return;
-
-            // 如果壁纸名匹配配置壁纸，优先使用 setSpecificWallpaper 事件（有模板优化）
-            if (name) {
-                try {
-                    var dNames = JSON.parse(container.dataset.desktopImageNames || '[]');
-                    var mNames = JSON.parse(container.dataset.mobileImageNames || '[]');
-                    if (dNames.indexOf(name) !== -1 || mNames.indexOf(name) !== -1) {
-                        window.dispatchEvent(new CustomEvent('setSpecificWallpaper', { detail: { name: name } }));
-                        return;
-                    }
-                } catch (err) { /* fallback to URL-based */ }
-            }
-
-            // 非配置壁纸：动态创建 img 元素替换 slot
-            function replaceSlotWithUrl(slotClass, imgUrl) {
-                var slot = container.querySelector('.' + slotClass);
-                if (!slot) return;
-                slot.innerHTML = '';
-                var img = document.createElement('img');
-                img.src = imgUrl;
-                img.alt = 'Background wallpaper';
-                img.className = 'object-cover h-full w-full';
-                img.draggable = false;
-                img.loading = 'eager';
-                slot.appendChild(img);
-            }
-
-            replaceSlotWithUrl('banner-image-slot-mobile', url);
-            replaceSlotWithUrl('banner-image-slot-desktop', url);
-
-            // 标记当前为动态壁纸（索引 -1 表示非配置范围）
-            if (typeof window.__bannerRandomIndex === 'undefined') {
-                window.__bannerRandomIndex = { mobile: 0, desktop: 0 };
-            }
-            window.__bannerRandomIndex.mobile = -1;
-            window.__bannerRandomIndex.desktop = -1;
-
-            // 记录动态壁纸信息，供 isCurrentWallpaper 判断
-            window.__bannerDynamicWallpaper = { url: url, name: name };
-
-            // 同步轮播索引
-            if (typeof window.__bannerCarouselIndex !== 'undefined') {
-                window.__bannerCarouselIndex.mobile = -1;
-                window.__bannerCarouselIndex.desktop = -1;
-            }
-
-            // 应用色相（非配置壁纸直接设置）
-            if (typeof hue === 'number') {
-                document.documentElement.style.setProperty('--hue', String(hue));
-                localStorage.setItem('hue', String(hue));
-            } else if (typeof window.__applyImageHue === 'function') {
-                window.__applyImageHue();
-            }
-        });
-    </script>
-
-    <!-- 横幅轮播 Ken Burns 样式（放在 body 中，不受 Swup head 替换影响） -->
     <Fragment set:html={`<style>
         @keyframes bannerKenBurns {
-            0% { transform: scale(1); }
-            100% { transform: scale(1.1); }
+            from { transform: scale(1); }
+            to { transform: scale(1.1); }
         }
-        .banner-kb {
-            animation: bannerKenBurns ${bannerCarouselInterval + 1500}ms ease-out forwards;
+        @media (prefers-reduced-motion: no-preference) {
+            .banner-kb { animation: bannerKenBurns ${bannerCarouselInterval + 1500}ms ease-out forwards; }
         }
     </style>`} />
-    <!-- 横幅图片轮播脚本 -->
     <script is:inline data-swup-ignore-script>
-        (function initBannerCarousel() {
-            var container = document.getElementById('banner-images-container');
-            if (!container) return;
+        (function initWallpaper() {
+            const container = document.getElementById('banner-images-container');
+            if (!container || window.__bannerRandomIndex) return;
 
-            var WALLPAPER_BANNER = 'banner';
+            const config = container.dataset;
+            const desktop = matchMedia('(min-width: 1024px)');
+            const currentType = () => desktop.matches ? 'desktop' : 'mobile';
+            const mode = () => document.documentElement.dataset.wallpaperMode;
+            const names = {
+                desktop: JSON.parse(config.desktopImageNames),
+                mobile: JSON.parse(config.mobileImageNames),
+            };
+            const frames = {
+                desktop: container.querySelectorAll('.banner-tpl-desktop'),
+                mobile: container.querySelectorAll('.banner-tpl-mobile'),
+            };
+            const hues = JSON.parse(config.hueMap);
 
-            var mobileCount = parseInt(container.dataset.mobileCount || '0', 10);
-            var desktopCount = parseInt(container.dataset.desktopCount || '0', 10);
-            if (mobileCount <= 1 && desktopCount <= 1) return;
-
-            var interval = parseInt(container.dataset.carouselInterval || '8000', 10);
-            var switchable = container.dataset.carouselSwitchable === 'true';
-            var defaultEnabled = container.dataset.carouselEnabled === 'true';
-            var FADE_MS = 1500;
-
-            function isCarouselEnabled() {
-                if (!switchable) return defaultEnabled;
-                var stored = localStorage.getItem('bannerCarouselEnabled');
-                if (stored === null) return defaultEnabled;
-                return stored === 'true';
-            }
-
-            function isBannerWallpaperMode() {
-                return document.documentElement.getAttribute('data-wallpaper-mode') === WALLPAPER_BANNER;
-            }
-
-            // 收集所有帧内容
-            if (!window.__bannerCarouselFrames) window.__bannerCarouselFrames = {};
-
-            function collectFrames(slotClass, tplClass) {
-                if (window.__bannerCarouselFrames[slotClass]) return;
-                var frames = [];
-                var initialFrame =
-                    window.__bannerInitialFrameHtml &&
-                    window.__bannerInitialFrameHtml[slotClass];
-                var slot = container.querySelector('.' + slotClass);
-                if (initialFrame) {
-                    frames.push(initialFrame);
-                } else if (slot) {
-                    frames.push(slot.innerHTML);
+            function preference(key, fallback) {
+                try {
+                    return localStorage.getItem(key) ?? fallback;
+                } catch {
+                    return fallback;
                 }
-                var tpls = container.querySelectorAll('.' + tplClass);
-                for (var i = 0; i < tpls.length; i++) {
-                    // 直接读取 template 的 innerHTML，不创建真实 DOM 节点，避免触发图片加载
-                    frames.push(tpls[i].innerHTML);
+            }
+
+            function pool(type) {
+                const all = names[type].map((_, index) => index);
+                let stored;
+                try {
+                    stored = JSON.parse(preference('wallpaperPool', '[]'));
+                } catch {
+                    return all;
                 }
-                window.__bannerCarouselFrames[slotClass] = frames;
+                if (!Array.isArray(stored)) return all;
+                const selected = all.filter(index => stored.includes(names[type][index]));
+                return selected.length ? selected : all;
             }
 
-            collectFrames('banner-image-slot-mobile', 'banner-tpl-mobile');
-            collectFrames('banner-image-slot-desktop', 'banner-tpl-desktop');
-
-            if (typeof window.__bannerCarouselIndex === 'undefined') {
-                window.__bannerCarouselIndex = {
-                    mobile: window.__bannerRandomIndex ? window.__bannerRandomIndex.mobile : 0,
-                    desktop: window.__bannerRandomIndex ? window.__bannerRandomIndex.desktop : 0
-                };
+            function pick(type, previous) {
+                const choices = pool(type).filter(index => index !== previous);
+                return choices[Math.floor(Math.random() * choices.length)] ?? previous ?? 0;
             }
 
-            // 检查 slot 是否被响应式类隐藏（lg:hidden / hidden lg:block）
-            // 不使用 offsetParent，因为 wallpaper-wrapper 初始可能 display:none
-            function isSlotHiddenByBreakpoint(slot) {
-                var cl = slot.classList;
-                var w = window.innerWidth;
-                var isLg = w >= 1024;
-                // mobile slot: "block lg:hidden" → lg 以上隐藏
-                if (cl.contains('lg:hidden') && isLg) return true;
-                // desktop slot: "hidden lg:block" → lg 以下隐藏
-                if (cl.contains('hidden') && !cl.contains('lg:hidden') && !isLg) return true;
-                return false;
+            // 壁纸图库和颜色设置均读取当前选择。Swup 切换时保留该状态及已加载的节点。
+            const selected = { desktop: pick('desktop'), mobile: pick('mobile') };
+            window.__bannerRandomIndex = selected;
+            window.__bannerCarouselIndex = selected;
+            window.__applyImageHue = function() {
+                if (preference('followImageHue', config.followImageHue) !== 'true') return;
+                const type = currentType();
+                const hue = window.__bannerDynamicWallpaper?.hue ?? hues[names[type][selected[type]]];
+                if (typeof hue !== 'number') return;
+                document.documentElement.style.setProperty('--hue', String(hue));
+                try {
+                    localStorage.setItem('hue', String(hue));
+                } catch {
+                    // 禁止持久化时只应用到当前页面。
+                }
+            };
+
+            function visible() {
+                return mode() !== 'none' && (desktop.matches || mode() === 'overlay' ||
+                    document.body.classList.contains('is-home'));
             }
 
-            // 给首张图启动 Ken Burns
-            function applyInitialKB(slotClass) {
-                var slot = container.querySelector('.' + slotClass);
-                if (!slot || isSlotHiddenByBreakpoint(slot)) return;
-                // 移除可能残留的旧 class，重新触发动画
-                slot.classList.remove('banner-kb');
-                void slot.offsetWidth; // 强制回流
-                slot.classList.add('banner-kb');
+            let carousel = (config.carouselSwitchable === 'true'
+                ? preference('bannerCarouselEnabled', config.carouselEnabled)
+                : config.carouselEnabled) === 'true';
+            let timer;
+            let active;
+            let activeSource;
+            let previous;
+
+            function rotate() {
+                if (document.hidden || !visible() || mode() !== 'banner') return;
+                if (active?.querySelector('img')?.complete === false) return;
+                const type = currentType();
+                const choices = pool(type);
+                const next = choices[(choices.indexOf(selected[type]) + 1) % choices.length];
+                if (next === undefined || (next === selected[type] && !window.__bannerDynamicWallpaper)) return;
+                delete window.__bannerDynamicWallpaper;
+                selected[type] = next;
+                render(true);
             }
 
-            function crossfade(slotClass, totalCount, type) {
-                if (totalCount <= 1) return;
-                var frames = window.__bannerCarouselFrames[slotClass];
-                if (!frames || frames.length === 0) return;
-
-                var oldSlot = container.querySelector('.' + slotClass);
-                if (!oldSlot) return;
-
-                // 跳过当前不可见的 slot（桌面端不加载移动端图片，反之亦然）
-                if (isSlotHiddenByBreakpoint(oldSlot)) return;
-
-                var currentIndex = window.__bannerCarouselIndex[type];
-                var nextIndex = (currentIndex + 1) % frames.length;
-                window.__bannerCarouselIndex[type] = nextIndex;
-
-                // 轮播切换时更新色相
-                if (typeof window.__applyImageHue === 'function') {
-                    window.__applyImageHue();
+            function render(fade = false) {
+                clearInterval(timer);
+                const type = currentType();
+                const dynamic = window.__bannerDynamicWallpaper;
+                if (!dynamic && selected[type] < 0) selected[type] = pick(type);
+                window.__applyImageHue();
+                const source = dynamic?.url ?? frames[type][selected[type]];
+                if (!visible() || !source) {
+                    if (source === activeSource && mode() !== 'none') return;
+                    previous?.remove();
+                    active?.remove();
+                    active = activeSource = previous = undefined;
+                    return;
                 }
 
-                // 新层：叠在旧层上方
-                var newSlot = document.createElement('div');
-                // 复制基础 class，去掉 banner-kb 避免继承旧动画状态
-                var baseClass = oldSlot.className.replace(/\bbanner-kb\b/g, '').trim();
-                newSlot.className = baseClass;
-                newSlot.style.opacity = '0';
-                newSlot.style.transition = 'opacity ' + FADE_MS + 'ms ease-in-out';
-                newSlot.innerHTML = frames[nextIndex];
-                oldSlot.parentNode.insertBefore(newSlot, oldSlot.nextSibling);
+                const rotating = carousel && mode() === 'banner' && frames[type].length > 1;
+                if (rotating) timer = setInterval(rotate, Number(config.carouselInterval));
+                if (source === activeSource) {
+                    active.classList.toggle('banner-kb', rotating);
+                    return;
+                }
 
-                // 双 rAF：确保 opacity:0 已绘制，然后同时触发淡入 + Ken Burns
-                requestAnimationFrame(function() {
-                    requestAnimationFrame(function() {
-                        newSlot.style.opacity = '1';
-                        newSlot.classList.add('banner-kb');
-                    });
-                });
-
-                // 淡入完成后：移除旧层，清理 transition（避免影响后续动画）
-                setTimeout(function() {
-                    if (oldSlot.parentNode) oldSlot.parentNode.removeChild(oldSlot);
-                    newSlot.style.transition = '';
-                }, FADE_MS + 50);
-            }
-
-            var timerId = null;
-
-            function startCarousel() {
-                stopCarousel();
-                if (!isBannerWallpaperMode()) return;
-                if (!isCarouselEnabled()) return;
-
-                // 首张图立即启动 Ken Burns 缩放
-                applyInitialKB('banner-image-slot-mobile');
-                applyInitialKB('banner-image-slot-desktop');
-
-                timerId = setInterval(function() {
-                    if (!isBannerWallpaperMode()) { stopCarousel(); return; }
-                    if (!isCarouselEnabled()) { stopCarousel(); return; }
-                    crossfade('banner-image-slot-mobile', mobileCount, 'mobile');
-                    crossfade('banner-image-slot-desktop', desktopCount, 'desktop');
-                }, interval);
-            }
-
-            function stopCarousel() {
-                if (timerId !== null) { clearInterval(timerId); timerId = null; }
-            }
-
-            window.addEventListener('bannerCarouselChange', function(e) {
-                e.detail && e.detail.enabled ? startCarousel() : stopCarousel();
-            });
-
-            window.addEventListener('wallpaperModeChange', function(e) {
-                if (e.detail && e.detail.mode === 'banner') {
-                    if (isCarouselEnabled()) startCarousel();
+                const slot = document.createElement('div');
+                slot.className = 'absolute inset-0 banner-image-slot-' + type;
+                if (dynamic) {
+                    const img = document.createElement('img');
+                    img.alt = 'Background wallpaper';
+                    img.className = 'object-cover h-full w-full';
+                    img.draggable = false;
+                    img.src = dynamic.url;
+                    slot.append(img);
                 } else {
-                    stopCarousel();
+                    slot.append(source.content.cloneNode(true));
                 }
-            });
+                previous?.remove();
+                previous = active;
+                active = slot;
+                activeSource = source;
+                container.append(slot);
 
-            startCarousel();
+                if (fade && previous && !matchMedia('(prefers-reduced-motion: reduce)').matches) {
+                    const oldSlot = previous;
+                    slot.style.opacity = '0';
+                    const reveal = () => {
+                        if (active !== slot) return;
+                        slot.style.transition = 'opacity 1500ms ease-in-out';
+                        slot.style.opacity = '1';
+                        slot.classList.toggle('banner-kb', carousel && mode() === 'banner');
+                        setTimeout(() => {
+                            oldSlot.remove();
+                            if (previous === oldSlot) previous = undefined;
+                        }, 1550);
+                    };
+                    const image = slot.querySelector('img');
+                    if (image && !image.complete) image.addEventListener('load', reveal, { once: true });
+                    else requestAnimationFrame(reveal);
+                } else {
+                    previous?.remove();
+                    previous = undefined;
+                    slot.classList.toggle('banner-kb', rotating);
+                }
+            }
+
+            function selectByName(name) {
+                const desktopIndex = names.desktop.indexOf(name);
+                const mobileIndex = names.mobile.indexOf(name);
+                if (desktopIndex < 0 && mobileIndex < 0) return false;
+                delete window.__bannerDynamicWallpaper;
+                if (desktopIndex >= 0) selected.desktop = desktopIndex;
+                if (mobileIndex >= 0) selected.mobile = mobileIndex;
+                render();
+                return true;
+            }
+
+            window.addEventListener('randomWallpaper', () => {
+                delete window.__bannerDynamicWallpaper;
+                selected.desktop = pick('desktop', selected.desktop);
+                selected.mobile = pick('mobile', selected.mobile);
+                render();
+            });
+            window.addEventListener('setSpecificWallpaper', event => selectByName(event.detail?.name));
+            window.addEventListener('setSpecificWallpaperByUrl', event => {
+                const { url, name, hue } = event.detail || {};
+                if (!url || selectByName(name)) return;
+                window.__bannerDynamicWallpaper = { url, name, hue };
+                selected.mobile = selected.desktop = -1;
+                render();
+            });
+            window.addEventListener('bannerCarouselChange', event => {
+                carousel = event.detail?.enabled === true;
+                render();
+            });
+            window.addEventListener('wallpaperModeChange', () => render());
+            desktop.addEventListener('change', () => render());
+            document.addEventListener('swup:page:view', () => {
+                if (!desktop.matches && mode() !== 'overlay') render();
+            });
+            render();
         })();
     </script>
     
@@ -1272,7 +948,7 @@ const mobileImageNames = backgroundImages.mobile.map((path) => {
                 <div id="grid-class-carrier" data-grid-class={gridCols} class="hidden"></div>
                 {/* 为每个页面提供一个隐藏的h1标题，用于SEO和可访问性 */}
                 <h1 class="sr-only">{title}</h1>
-                <div id="content-wrapper" class="onload-animation transition-leaving">
+                <div id="content-wrapper">
                     <slot></slot>
                 </div>
             </main>
@@ -1314,7 +990,7 @@ const mobileImageNames = backgroundImages.mobile.map((path) => {
             </div>
         </div>
 
-        <SpineModel></SpineModel>
+        {spineModelConfig.enable && <SpineModel />}
         {live2dModelConfig.enable && <Live2DWidget config={live2dModelConfig} />}
     </div>
 </div>

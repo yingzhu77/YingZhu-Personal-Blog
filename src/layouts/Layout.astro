@@ -952,96 +952,9 @@ function disableAnimation() {
         }
       }
     });
-    window.swup.hooks.on("content:replace", () => {
-      const isHome = pathsEqual(window.location.pathname, url("/"));
-      const currentMode = document.documentElement.getAttribute("data-wallpaper-mode");
-      const isMobileForBanner = window.innerWidth < 1024;
-      const mainEl = document.querySelector(".w-full.z-30.pointer-events-none") as HTMLElement | null;
 
-      // 移动端 banner/全屏模式非首页：隐藏壁纸并调整内容位置（首页由 visit:start 和 page:view 处理）
-      if (isMobileForBanner && (currentMode === "banner" || currentMode === "fullscreen") && !isHome) {
-            const wrapper = document.getElementById("wallpaper-wrapper");
-            if (wrapper) {
-              wrapper.style.display = "none";
-              wrapper.classList.add("mobile-hide-banner");
-            }
-            if (mainEl) {
-              mainEl.classList.add("mobile-main-no-banner");
-              mainEl.style.setProperty("top", "5.5rem", "important");
-              mainEl.style.position = "";
-              mainEl.style.zIndex = "";
-              mainEl.style.setProperty("margin-top", "0", "important");
-            }
-      }
-
-      // 桌面端全屏壁纸模式：壁纸始终可见，内容用 relative 定位紧跟壁纸
-      if (!isMobileForBanner && currentMode === "fullscreen" && mainEl) {
-        mainEl.style.position = "relative";
-        mainEl.style.zIndex = "30";
-        mainEl.style.setProperty("top", "0", "important");
-        mainEl.style.setProperty("margin-top", "1rem", "important");
-      }
-
-      // 桌面端横幅模式：统一用banner高度定位，不改变grid transform
-      if (!isMobileForBanner && currentMode === "banner" && mainEl) {
-        mainEl.style.setProperty("top", "calc(var(--banner-height) - 3rem)", "important");
-        mainEl.style.position = "";
-        mainEl.style.zIndex = "";
-        mainEl.style.setProperty("margin-top", "0", "important");
-      }
-
-      // 更新侧边栏组件的可见性（根据新页面的 URL）
-      updateSidebarComponentsVisibility();
-
-      // 只处理katex元素的容器，使用浏览器原生滚动条
-      scheduleContentOverflowEnhancements();
-
-      // 重新初始化图标加载器
-      import("@/utils/icon-loader").then(({ initIconLoader }) => {
-        initIconLoader();
-      });
-
-      // 检查当前页面是否为文章页面（有TOC元素）
-      const tocWrapper = document.getElementById("toc-wrapper");
-      const isArticlePage = tocWrapper !== null;
-
-      // 只在文章页面重新初始化桌面端 TOC 组件
-      if (isArticlePage) {
-        const tocElement = document.querySelector("table-of-contents");
-        if (tocElement && typeof (tocElement as any).init === "function") {
-          setTimeout(() => {
-            (tocElement as any).init();
-          }, 100);
-        }
-      }
-
-      // 重新初始化semifull模式的滚动检测
-      const navbar = document.getElementById("navbar");
-      if (navbar) {
-        const transparentMode = navbar.getAttribute("data-transparent-mode");
-
-        if (transparentMode === "semifull") {
-          // 重新调用初始化函数来重新绑定滚动事件
-          if (
-            typeof (window as any).initSemifullScrollDetection === "function"
-          ) {
-            (window as any).initSemifullScrollDetection();
-          }
-        }
-      }
-
-    });
-    window.swup.hooks.on("visit:start", (visit: { to: { url: string } }) => {
-      // Start progress bar
-      const progressBar = document.getElementById("progress-bar");
-      if (progressBar) {
-        progressBar.classList.remove("finishing", "done");
-        // Force reflow so the animation restarts cleanly
-        void progressBar.offsetWidth;
-        progressBar.classList.add("loading");
-      }
-
-      // change banner height immediately when a link is clicked
+    // Keep the current banner, scroll position and page geometry while the request is pending.
+    window.swup.hooks.on("content:replace", (visit: { to: { url: string } }) => {
       const bodyElement = document.querySelector("body");
       const isHomePage = pathsEqual(visit.to.url, url("/"));
 
@@ -1094,7 +1007,6 @@ function disableAnimation() {
         }
       }
 
-      // Control mobile banner visibility based on page with improved staging animation
       // 只在移动端（1024px以下）处理banner隐藏
       const isMobile = window.innerWidth < 1024;
 
@@ -1120,28 +1032,26 @@ function disableAnimation() {
           // 移除隐藏类让壁纸出现（display:none 由 CSS 类控制，需先移除类）
           wallpaperWrapper.classList.remove("mobile-hide-banner");
           wallpaperWrapper.style.display = "";
-          setTimeout(() => {
-            mainContentWrapper.classList.remove("mobile-main-no-banner");
-            // 恢复与 SSR 一致的内联 top，而非 removeProperty（否则 CSS 的 70vh 会生效导致内容下移）
-            const visitCurrentMode = document.documentElement.getAttribute("data-wallpaper-mode");
-            if (visitCurrentMode === "fullscreen") {
-              mainContentWrapper.style.position = "relative";
-              mainContentWrapper.style.zIndex = "30";
-              mainContentWrapper.style.setProperty("top", "0", "important");
-              mainContentWrapper.style.setProperty("margin-top", "1rem", "important");
-            } else if (visitCurrentMode === "overlay" || visitCurrentMode === "none") {
-              mainContentWrapper.style.setProperty("top", "5.5rem", "important");
-              mainContentWrapper.style.position = "";
-              mainContentWrapper.style.zIndex = "";
-              mainContentWrapper.style.setProperty("margin-top", "0", "important");
-            } else {
-              mainContentWrapper.style.setProperty("top", "calc(var(--banner-height) - 3.5rem)", "important");
-              mainContentWrapper.style.position = "";
-              mainContentWrapper.style.zIndex = "";
-              mainContentWrapper.style.setProperty("margin-top", "0", "important");
-            }
-            // 不在此处恢复过渡动画，由 page:view 统一管理，避免与后续钩子冲突
-          }, 150);
+          mainContentWrapper.classList.remove("mobile-main-no-banner");
+          // 恢复与 SSR 一致的内联 top，而非 removeProperty（否则 CSS 的 70vh 会生效导致内容下移）
+          const visitCurrentMode = document.documentElement.getAttribute("data-wallpaper-mode");
+          if (visitCurrentMode === "fullscreen") {
+            mainContentWrapper.style.position = "relative";
+            mainContentWrapper.style.zIndex = "30";
+            mainContentWrapper.style.setProperty("top", "0", "important");
+            mainContentWrapper.style.setProperty("margin-top", "1rem", "important");
+          } else if (visitCurrentMode === "overlay" || visitCurrentMode === "none") {
+            mainContentWrapper.style.setProperty("top", "5.5rem", "important");
+            mainContentWrapper.style.position = "";
+            mainContentWrapper.style.zIndex = "";
+            mainContentWrapper.style.setProperty("margin-top", "0", "important");
+          } else {
+            mainContentWrapper.style.setProperty("top", "calc(var(--banner-height) - 3.5rem)", "important");
+            mainContentWrapper.style.position = "";
+            mainContentWrapper.style.zIndex = "";
+            mainContentWrapper.style.setProperty("margin-top", "0", "important");
+          }
+          // 不在此处恢复过渡动画，由 page:view 统一管理，避免与后续钩子冲突
         } else {
           // 非首页：隐藏壁纸并移动内容
           wallpaperWrapper.classList.add("mobile-hide-banner");
@@ -1172,6 +1082,31 @@ function disableAnimation() {
             mainContentWrapper.style.zIndex = "";
             mainContentWrapper.style.setProperty("margin-top", "0", "important");
           }
+        }
+      }
+
+      // 更新侧边栏组件的可见性（根据新页面的 URL）
+      updateSidebarComponentsVisibility();
+
+      // 只处理katex元素的容器，使用浏览器原生滚动条
+      scheduleContentOverflowEnhancements();
+
+      // 重新初始化图标加载器
+      import("@/utils/icon-loader").then(({ initIconLoader }) => {
+        initIconLoader();
+      });
+
+      // 检查当前页面是否为文章页面（有TOC元素）
+      const tocWrapper = document.getElementById("toc-wrapper");
+      const isArticlePage = tocWrapper !== null;
+
+      // 只在文章页面重新初始化桌面端 TOC 组件
+      if (isArticlePage) {
+        const tocElement = document.querySelector("table-of-contents");
+        if (tocElement && typeof (tocElement as any).init === "function") {
+          setTimeout(() => {
+            (tocElement as any).init();
+          }, 100);
         }
       }
 
@@ -1232,7 +1167,6 @@ function disableAnimation() {
               wrapper.classList.remove("mobile-hide-banner");
             }
             if (mainEl) {
-              // visit:start 已禁用过渡并移除了类，此处确认最终状态
               // 位置变化完成后，延迟恢复过渡动画（确保浏览器已应用新位置）
               setTimeout(() => {
                 mainEl.style.removeProperty("transition");
@@ -1308,21 +1242,8 @@ function disableAnimation() {
       }, 300);
     });
     window.swup.hooks.on("visit:end", (_visit: { to: { url: string } }) => {
-      // Finish progress bar
-      const progressBar = document.getElementById("progress-bar");
-      if (progressBar) {
-        progressBar.classList.remove("loading");
-        progressBar.classList.add("finishing");
-        setTimeout(() => {
-          progressBar.classList.remove("finishing");
-          progressBar.classList.add("done");
-          setTimeout(() => {
-            progressBar.classList.remove("done");
-          }, 300);
-        }, 200);
-      }
-
       setTimeout(() => {
+        if (document.documentElement.classList.contains("is-changing")) return;
         const heightExtend = document.getElementById("page-height-extend");
         if (heightExtend) {
           heightExtend.classList.add("hidden");
@@ -1611,6 +1532,7 @@ function disableAnimation() {
   // Initialize wallpaper mode
   import { initWallpaperMode, initThemeListener } from "@/utils/setting-utils";
   import { initIconLoader } from "@/utils/icon-loader";
+  window.matchMedia("(min-width: 1024px)").addEventListener("change", initWallpaperMode);
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", () => {
       updateMainGridCols();

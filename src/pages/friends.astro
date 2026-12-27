@@ -105,10 +105,18 @@ const description =
 
               {/* 头像 */}
               <div class="relative w-16 h-16 shrink-0 rounded-xl overflow-hidden bg-zinc-100 dark:bg-zinc-800 border border-black/5 dark:border-white/5 group-hover:scale-105 transition-transform duration-300">
+                <span aria-hidden="true" class="absolute inset-0 grid place-items-center text-xl font-bold text-(--primary)">
+                  {Array.from(item.title)[0]}
+                </span>
                 <img
                   src={item.imgurl}
-                  alt={item.title}
-                  class="w-full h-full object-cover"
+                  alt=""
+                  width="64"
+                  height="64"
+                  decoding="async"
+                  loading="lazy"
+                  class="absolute inset-0 w-full h-full object-cover opacity-0 transition-opacity"
+                  onload="this.previousElementSibling?.remove(); this.classList.remove('opacity-0')"
                 />
               </div>
 
@@ -237,7 +245,7 @@ const description =
   <style is:global>
     .friends-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
+      grid-template-columns: repeat(auto-fill, minmax(min(280px, 100%), 1fr));
       gap: 0.75rem;
     }
   </style>

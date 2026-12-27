@@ -20,6 +20,7 @@ interface Props {
 	tags: string[];
 	category: string | null;
 	image: string;
+	background?: string;
 	description: string;
 	draft: boolean;
 	pinned?: boolean;
@@ -35,6 +36,7 @@ const {
 	tags,
 	category,
 	image,
+	background,
 	description,
 	pinned,
 	password,
@@ -75,7 +77,9 @@ const descriptionText = description || remarkPluginFrontmatter.excerpt || "";
   ]}
   style={style}
 >
-  <!-- pinned icon -->
+  {background && (
+    <card-wallpaper class="card-wallpaper" aria-hidden="true" data-src={background}></card-wallpaper>
+  )}
   <div
     class:list={[
       "post-card-content",
@@ -194,8 +198,8 @@ const descriptionText = description || remarkPluginFrontmatter.excerpt || "";
         aria-label={title}
         class:list={[
           "post-card-enter-btn",
-          "flex btn-regular w-13",
-          "absolute right-3 top-3 bottom-3 rounded-xl bg-(--enter-btn-bg)",
+          "flex btn-regular",
+          "absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-(--enter-btn-bg)",
           "hover:bg-(--enter-btn-bg-hover) active:bg-(--enter-btn-bg-active) active:scale-95",
         ]}
       >
@@ -208,7 +212,94 @@ const descriptionText = description || remarkPluginFrontmatter.excerpt || "";
   }
 </div>
 
+<script>
+  // Native lazy-loading can fetch the entire list before the visitor scrolls.
+  const nearby = new IntersectionObserver((entries) => {
+    for (const {target, isIntersecting} of entries) {
+      if (!isIntersecting) continue;
+      nearby.unobserve(target);
+      const layer = target as HTMLElement;
+      const image = new Image();
+      image.alt = "";
+      image.decoding = "async";
+      image.fetchPriority = "low";
+      image.src = layer.dataset.src!;
+      layer.append(image);
+    }
+  }, { rootMargin: "160px 0px" });
+
+  if (!customElements.get("card-wallpaper")) {
+    customElements.define("card-wallpaper", class extends HTMLElement {
+      connectedCallback() {
+        if (!this.firstElementChild) nearby.observe(this);
+      }
+      disconnectedCallback() {
+        nearby.unobserve(this);
+      }
+    });
+  }
+</script>
+
 <style define:vars={{ coverWidth, descriptionClampLines }}>
+  .no-cover {
+    isolation: isolate;
+  }
+  .card-wallpaper {
+    position: absolute;
+    inset: 0 0 0 auto;
+    width: 76%;
+    z-index: -1;
+    pointer-events: none;
+    mask-image: linear-gradient(90deg, transparent, #0002 26%, #0007 57%, #000d 82%, #000);
+  }
+  .card-wallpaper :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: 80% 47%;
+    opacity: 0.55;
+    mask-image: linear-gradient(#000 3%, #0008 61%, #0004);
+  }
+  :global(.dark) .card-wallpaper :global(img) {
+    opacity: 0.68;
+  }
+  .no-cover .description {
+    color: #343949;
+    text-wrap: pretty;
+  }
+  :global(.dark) .no-cover .description {
+    color: #e1e9ef;
+  }
+  .no-cover :global(.post-meta .text-50) {
+    color: #606575;
+  }
+  :global(.dark) .no-cover :global(.post-meta .text-50) {
+    color: #c1cbd4;
+  }
+  .post-card-enter-btn {
+    width: 46px;
+    height: 46px;
+    background: color-mix(in srgb, var(--card-bg), transparent 29%);
+    border: 1px solid color-mix(in srgb, var(--primary), transparent 82%);
+  }
+  .post-card-enter-btn:hover,
+  .post-card-enter-btn:focus-visible {
+    background: var(--btn-regular-bg);
+  }
+  @media (max-width: 800px) {
+    .card-wallpaper {
+      width: 84%;
+      mask-image: linear-gradient(90deg, transparent 5%, #0006 52%, #000);
+    }
+    .no-cover .card-wallpaper :global(img) {
+      opacity: 0.46;
+    }
+    .post-card-enter-btn {
+      width: 44px;
+      height: 44px;
+      right: 7px;
+    }
+  }
   .description-clamped {
     display: -webkit-box;
     -webkit-box-orient: vertical;

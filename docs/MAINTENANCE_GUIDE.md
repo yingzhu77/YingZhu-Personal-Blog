@@ -1,12 +1,12 @@
 # 博客维护指南
 
-> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-12-23
+> 快速查找添加/修改各类内容的位置与步骤。最后更新：2026-12-27
 > 项目变更记录统一维护在 [BLOG_REBUILD_PLAN.md](./BLOG_REBUILD_PLAN.md)，本指南不再重复记录历史变更。
 
 ### 接手入口
 
 - 先看 `git status -sb`、`git log -3 --oneline`，再对照 [master 的构建记录](https://github.com/yingzhu77/YingZhu-Personal-Blog/actions?query=branch%3Amaster) 和正式域名。源码在 `master`，不要直接编辑 `pages` 或 `dist/`。
-- 当前重点是 [分享页](https://yingzhu.xyz/share/) 的音乐播放。维护歌单看下方「音乐分享」，检查与部署看第 11 节。优先在手机真机验证点击播放、切歌、切换歌单以及跨页面播放。
+- 切页问题优先复测首页 → [友链](https://yingzhu.xyz/friends/) → [分享](https://yingzhu.xyz/share/) → 文章 → 首页。维护歌单看下方「音乐分享」，检查与部署看第 11 节。
 - 只有默认专辑有备用曲目清单，音频仍通过外部服务获取。其他专辑如有持续故障，再按实际需要补清单。
 
 ---
@@ -41,7 +41,7 @@
 
 - 用户可在分享页通过开关选择壁纸加入/移出轮换池
 - 最多 6 张，存入 `localStorage.wallpaperPool`
-- 初始页面加载时优先从池中随机选取（`__getPoolIndices` 函数）
+- `src/layouts/MainGridLayout.astro` 优先从池中随机选取，仅挂载当前视口所需的横幅。移动端非首页隐藏横幅时不发起初次下载，切回首页或跨过 1024px 断点时再同步。
 - 切换后立即生效，移除当前壁纸会自动切换到池中另一张
 
 ---
@@ -77,8 +77,9 @@ category: 分类名称
 
 ### 链接分享与阅读样式
 
-- 文章从早到晚按分类偏好取图，同日按 ID 排序。站点预留 `siteImage`，文章依次从本分类、公共余图、其他分类剩余图中选取未用文件。全部用完后生成渐变底色卡片。按时间追加新文不会挤占旧图，补发旧文、同日改变排序、改分类或调整图库可能重排。新增偏好图请追加到 `preferences` 相应列表末尾。
+- `src/utils/post-wallpapers.ts` 为首页和链接分享统一选图。文章从早到晚按分类偏好取图，同日按 ID 排序。站点预留 `siteImage`，文章依次从本分类、公共余图、其他分类剩余图中选取未用文件。全部用完后生成渐变底色卡片。按时间追加新文不会挤占旧图，补发旧文、同日改变排序、改分类或调整图库可能重排。新增偏好图请追加到 `preferences` 相应列表末尾。
 - `src/pages/og/[...slug].jpg.ts` 按分类选用壁纸，构建时生成 1200×630 的 `/og/posts/<slug>.jpg` 和 `/og/site.jpg`。改动壁纸文件名时同步检查映射。开关为 `siteConfig.generateOgImages`，元数据由 `src/layouts/Layout.astro` 输出。
+- `PostPage.astro` 为没有手动封面的文章生成 432×228 WebP 底图。`PostCard.astro` 在距视口 160px 内低优先级加载，叠加渐变遮罩。没有可用壁纸时保留纯色底，文章链接和摘要不依赖图片加载。
 - 字体仅在构建时读取。[Noto Sans SC](https://github.com/google/fonts/tree/main/ofl/notosanssc) 通过 fontTools 固定字重 600，保留常用中西文及标点，去除 hinting，转为 WOFF。许可见 `src/assets/og/OFL.txt`。标题使用罕见字或表情时检查生成图。
 - 正文排版统一维护在 `src/styles/markdown.css`。阅读进度使用正文范围，移动端按钮布局见 `FloatingControls.astro`。
 
@@ -154,13 +155,14 @@ category: 分类名称
 {
   title: "书名",
   author: "作者",
-  cover: "",           // 图片 URL 或 public 路径
+  cover: "/assets/reading/example.webp",  // 图片 URL 或 public 路径
   review: "你的评价",   // 光标悬停预览，点击弹窗完整阅读
   link: "https://..."  // 可选了解更多链接
 }
 ```
 
 **组件**：`src/components/pages/share/ReadingGallery.svelte`
+- 建议先将原图等比缩放至 360×490 以内，导出 WebP，放入 `public/assets/reading/`，列表和弹窗使用同一文件。
 - 3:4 封面卡片 + hover 底部黑色半透明浮层显示评价片段
 - 点击弹出详情弹窗
 
@@ -178,7 +180,7 @@ category: 分类名称
   id: "unique-id",           // 唯一标识，用于 DOM/事件
   name: "歌单名称",
   description: "短文案",      // hover 浮层展示
-  cover: "",                 // 留空，自动从 API 获取首个 track 封面
+  cover: "/assets/music/cover/示例.webp",  // 本地缩略图，留空时按首曲取图
   server: "netease",
   type: "playlist",          // playlist | album | song
   id_meting: "网易云ID",
@@ -201,9 +203,9 @@ category: 分类名称
 
 ### 播放与故障定位
 
-- 列表请求与音频请求分开排查。列表每个接口最多等待 10 秒。普通歌单可以使用 `fallbackApis`，两个现有备用节点不支持专辑查询，所以 `albumFallbackApis` 为空。默认专辑的实时查询失败时，使用 `fallbackTracks` 中的 7 首歌。更换默认专辑时一起检查曲目 ID、封面和歌手。
+- 列表请求与音频请求分开排查。有备用曲目的专辑每个接口等待 3 秒，其他列表 10 秒。相同来源、类型和 ID 共用进行中的请求，成功的列表只在当前标签页内存中保存 5 分钟，刷新即清空。失败和备用曲目不缓存。普通歌单可以使用 `fallbackApis`，两个现有备用节点不支持专辑查询，所以 `albumFallbackApis` 为空。默认专辑的实时查询失败时，使用 `fallbackTracks` 中的 7 首歌。更换默认专辑时一起检查曲目 ID、封面和歌手。
 - 播放网易云曲目时，按 `audioApis` 顺序尝试，再尝试列表返回的原地址，重复地址只试一次。播放启动或缓冲等待超过 12 秒会切换音源。全部失败后由用户点击重试或切歌。浏览器阻止播放时需要用户再次点击，不会轮换节点。
-- 歌单切换失败保留原歌单，可重新选择。封面缺失时显示占位唱片。未配置封面的非活跃歌单按 600ms 间隔请求封面。
+- 歌单切换失败保留原歌单，可重新选择。六张唱片使用 `public/assets/music/cover/` 下的 WebP 缩略图。专辑曲目共用专辑封面，混合歌单保留各曲目的原封面。改歌单时一起更新 `cover`。未配置封面的非活跃歌单仍按 600ms 间隔请求首曲图片，失败时显示占位唱片。
 - 这是静态站，配置会随 HTML 下发。不要在客户端的 `meting.auth` 或地址中写入私有凭据。
 
 ### CD 唱片视觉
@@ -220,7 +222,7 @@ category: 分类名称
 | 组件 | 文件 | 职责 |
 |------|------|------|
 | MusicManager | `src/components/features/MusicManager.astro` | 单例：fetch / switchPlaylist / fetchCover / 事件广播 |
-| MusicPlayer | `src/components/features/MusicPlayer.astro` | 播放器 UI：进度/音量/歌词/播放列表抽屉 |
+| MusicPlayer | `src/components/features/MusicPlayer.astro` | 导航栏和侧栏共用一份脚本，分别订阅同一个播放器的进度、音量、歌词和歌单事件 |
 | PlaylistPicker | `src/components/pages/share/PlaylistPicker.svelte` | 歌单选择卡片（`client:idle`） |
 
 **事件流**：`fm:playlist-switching` → fetch → `fm:playlist-switched` → MusicPlayer 更新抽屉
@@ -398,6 +400,12 @@ pnpm lint         # 会改写 src，提交前复核差异
 pnpm icons        # 重新生成图标常量文件
 pnpm new-post     # 创建新文章
 ```
+
+### 切页与资源加载检查
+
+- 用生产构建复测。浏览器网络面板中分别查看目标 HTML、样式表、图片和评论接口耗时，顶部移动线只表示正在切页。限速后从首页打开友链，确认等待期间旧内容可读，替换后能看到友链卡片。手机端还需核对回到首页的横幅和文章位置。
+- 分别在桌面、手机视口清空缓存测试。首页只需当前横幅和邻近文章的底图。滚动时检查新卡片的图片、正文可读性以及分页切换，确认搜索仍能命中文章。
+- 在友链、留言和文章之间切换，确认每页只有一个评论框，检查评论所在路径。客户端和样式来自锁定的 `@waline/client`，由 `src/components/comment/Waline.astro` 随站发布。数据、登录和表情仍依赖各自的外部服务。测试客户端加载失败时，可在网络面板临时阻止 Waline 的 JS 请求，解除阻止后点击评论区重试。
 
 ### 部署
 

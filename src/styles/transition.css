@@ -6,48 +6,9 @@
    1. Swup Page Transitions
    -------------------------------------------------------------------------- */
 
-/* Main Content Transition */
-.transition-main {
-    transition: 
-        opacity 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
-        transform 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-/* Leaving Animation */
-.transition-leaving {
-    transition:
-        transform 120ms cubic-bezier(0.55, 0.055, 0.675, 0.19),
-        opacity 120ms cubic-bezier(0.55, 0.055, 0.675, 0.19);
-}
-
-/* State: Changing (Swup) */
-html.is-changing .transition-main {
-    transition: 
-        opacity 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94),
-        transform 120ms cubic-bezier(0.25, 0.46, 0.45, 0.94);
-}
-
-html.is-leaving .transition-main {
-    transition: 
-        opacity 120ms cubic-bezier(0.55, 0.055, 0.675, 0.19),
-        transform 120ms cubic-bezier(0.55, 0.055, 0.675, 0.19);
-}
-
-/* State: Animating (Entering) */
-html.is-animating .transition-main {
-    opacity: 0;
-    transform: translateY(2rem);
-}
-
-/* State: Leaving */
-html.is-animating.is-leaving .transition-leaving {
-    transform: translateY(-2rem);
-    opacity: 0;
-}
-
 /* Swup Fade Fallback */
 html.is-changing .transition-swup-fade {
-    transition: all 120ms ease-out;
+    transition: opacity 90ms ease-out, transform 90ms ease-out;
 }
 
 html.is-animating .transition-swup-fade {
@@ -105,42 +66,40 @@ html.is-animating .transition-swup-fade {
     visibility: hidden;
 }
 
+/* Waiting for navigation, not download progress. */
 #progress-bar {
-    --progress-height: 3px;
-    --progress-duration: 8s;
-
     position: fixed;
-    top: 0;
-    left: 0;
-    width: 0;
-    height: var(--progress-height);
+    inset: 0 0 auto;
+    height: 3px;
     z-index: 9999;
     pointer-events: none;
+    overflow: hidden;
+}
+
+html.is-changing #progress-bar::before {
+    content: "";
+    display: block;
+    height: 100%;
+    width: 36%;
     background: var(--primary);
-    box-shadow: 0 0 8px color-mix(in oklch, var(--primary) 60%, transparent);
-    opacity: 0;
+    animation: navigation-wait 1.1s ease-in-out infinite;
 }
 
-@keyframes progress-loading {
-    0% { width: 0; }
-    100% { width: 95%; }
+@keyframes navigation-wait {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(280%); }
 }
 
-#progress-bar.loading {
-    opacity: 1;
-    width: 0;
-    animation: progress-loading var(--progress-duration) cubic-bezier(0.1, 0.05, 0.1, 1) forwards;
-}
-
-#progress-bar.finishing {
-    animation: none;
-    width: 100%;
-    opacity: 1;
-    transition: width 200ms ease-out;
-}
-
-#progress-bar.done {
-    width: 100%;
-    opacity: 0;
-    transition: opacity 300ms ease-out;
+@media (prefers-reduced-motion: reduce) {
+    html.is-changing #progress-bar::before {
+        animation: none;
+        width: 100%;
+    }
+    .onload-animation {
+        animation: none;
+        opacity: 1;
+    }
+    html.is-changing .transition-swup-fade {
+        transition: none;
+    }
 }

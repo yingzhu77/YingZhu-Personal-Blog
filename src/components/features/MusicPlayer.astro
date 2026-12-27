@@ -34,7 +34,7 @@ const widgetId =
 	id || `music-widget-${Math.random().toString(36).substring(2, 9)}`;
 ---
 
-<div id={widgetId} class:list={["music-player-widget w-full relative transition-all duration-300", className]} style={style} role="region" aria-label={i18n(I18nKey.music)}>
+<music-player-view id={widgetId} data-view={viewConfigStr} class:list={["music-player-widget block w-full relative transition-all duration-300", className]} style={style} role="region" aria-label={i18n(I18nKey.music)}>
 
     <!-- Top Row: Cover & Info -->
 <div class="flex items-center gap-2 mb-2 px-1">
@@ -160,9 +160,8 @@ const widgetId =
         <Icon name="material-symbols:sync-rounded" class="text-3xl" aria-hidden="true" />
     </div>
 </div>
-</div>
 
-<template id={`playlist-item-template-${widgetId}`}>
+<template>
 <div class="playlist-item flex items-center gap-3 p-2 rounded-lg cursor-pointer hover:bg-neutral-50 dark:hover:bg-white/5 transition-colors group">
     <div class="w-8 h-8 rounded-md overflow-hidden shrink-0 relative bg-neutral-200 dark:bg-neutral-700">
         <img src="" class="item-cover w-full h-full object-cover" loading="lazy" alt="" />
@@ -178,51 +177,66 @@ const widgetId =
 </div>
 </template>
 
-<script define:vars={{ viewConfigStr, widgetId }} is:inline>
-(function () {
-    var cfg = JSON.parse(viewConfigStr);
-    var widget = document.getElementById(widgetId);
-    if (!widget) return;
+</music-player-view>
 
-    var mgr = window.__fireflyMusic;
-    if (!mgr) return;
+<script>
+if (!customElements.get('music-player-view')) {
+    customElements.define('music-player-view', class extends HTMLElement {
+        private cleanup?: () => void;
+        connectedCallback() {
+            this.cleanup = bindMusicWidget(this);
+        }
+        disconnectedCallback() {
+            this.cleanup?.();
+            this.cleanup = undefined;
+        }
+    });
+}
 
+// 两个常驻播放器共用一份可缓存的脚本，音频与曲目状态仍归 MusicManager 管理。
+function bindMusicWidget(widget: HTMLElement) {
+    const cfg = JSON.parse(widget.dataset.view!);
+    if (!window.__fireflyMusic) return;
+    const mgr = window.__fireflyMusic;
+    type PlayerState = ReturnType<typeof mgr.getState>;
+
+    const element = (selector: string) => widget.querySelector<HTMLElement>(selector)!;
     // ── UI element refs ──────────────────────────────────────
     var ui = {
         widget: widget,
-        loading: widget.querySelector('.music-loading'),
-        cover: widget.querySelector('.music-cover'),
-        title: widget.querySelector('.music-title'),
-        artist: widget.querySelector('.music-artist'),
-        status: widget.querySelector('.music-status'),
-        progressBar: widget.querySelector('.progress-bar'),
-        progressThumb: widget.querySelector('.progress-thumb'),
-        progressContainer: widget.querySelector('.progress-container'),
-        currentTime: widget.querySelector('.current-time'),
-        totalTime: widget.querySelector('.total-time'),
-        btnPlay: widget.querySelector('.btn-play'),
-        iconPlay: widget.querySelector('.icon-play'),
-        iconPause: widget.querySelector('.icon-pause'),
-        btnPrev: widget.querySelector('.btn-prev'),
-        btnNext: widget.querySelector('.btn-next'),
-        btnRepeat: widget.querySelector('.btn-repeat'),
-        iconRepeat: widget.querySelector('.icon-repeat'),
-        iconRepeatOne: widget.querySelector('.icon-repeat-one'),
-        iconShuffle: widget.querySelector('.icon-shuffle'),
-        btnMute: widget.querySelector('.btn-mute'),
-        iconVolHigh: widget.querySelector('.icon-vol-high'),
-        iconVolMute: widget.querySelector('.icon-vol-mute'),
-        volContainer: widget.querySelector('.vol-container'),
-        volBar: widget.querySelector('.vol-bar'),
-        btnLrc: widget.querySelector('.btn-lrc-toggle'),
-        iconLrcOn: widget.querySelector('.icon-lrc-on'),
-        iconLrcOff: widget.querySelector('.icon-lrc-off'),
-        lrcDrawer: widget.querySelector('.lrc-drawer'),
-        lrcContainer: widget.querySelector('.lrc-container'),
-        btnDrawer: widget.querySelector('.btn-drawer-toggle'),
-        playlistDrawer: widget.querySelector('.playlist-drawer'),
-        playlistContainer: widget.querySelector('.playlist-container'),
-        itemTemplate: document.getElementById('playlist-item-template-' + widgetId)
+        loading: element('.music-loading'),
+        cover: widget.querySelector<HTMLImageElement>('.music-cover')!,
+        title: element('.music-title'),
+        artist: element('.music-artist'),
+        status: element('.music-status'),
+        progressBar: element('.progress-bar'),
+        progressThumb: element('.progress-thumb'),
+        progressContainer: element('.progress-container'),
+        currentTime: element('.current-time'),
+        totalTime: element('.total-time'),
+        btnPlay: element('.btn-play'),
+        iconPlay: element('.icon-play'),
+        iconPause: element('.icon-pause'),
+        btnPrev: element('.btn-prev'),
+        btnNext: element('.btn-next'),
+        btnRepeat: element('.btn-repeat'),
+        iconRepeat: element('.icon-repeat'),
+        iconRepeatOne: element('.icon-repeat-one'),
+        iconShuffle: element('.icon-shuffle'),
+        btnMute: element('.btn-mute'),
+        iconVolHigh: element('.icon-vol-high'),
+        iconVolMute: element('.icon-vol-mute'),
+        volContainer: element('.vol-container'),
+        volBar: element('.vol-bar'),
+        btnLrc: element('.btn-lrc-toggle'),
+        iconLrcOn: element('.icon-lrc-on'),
+        iconLrcOff: element('.icon-lrc-off'),
+        lrcDrawer: element('.lrc-drawer'),
+        lrcContainer: element('.lrc-container'),
+        btnDrawer: element('.btn-drawer-toggle'),
+        playlistDrawer: element('.playlist-drawer'),
+        playlistContainer: element('.playlist-container'),
+        itemTemplate: widget.querySelector('template')!
     };
 
     // Verify critical elements
@@ -235,12 +249,12 @@ const widgetId =
     // ── Local state (drawers, user scrolling) ────────────────
     var local = {
         isUserScrolling: false,
-        scrollTimeout: null,
+        scrollTimeout: undefined as number | undefined,
         currentLrcIndex: -1
     };
 
     // ── UI update functions ──────────────────────────────────
-    function setLoading(bool) {
+    function setLoading(bool: boolean) {
         widget.setAttribute('aria-busy', String(bool));
         if (bool) {
             ui.loading.classList.remove('opacity-0', 'pointer-events-none');
@@ -249,7 +263,7 @@ const widgetId =
         }
     }
 
-    function updatePlayStateUI(isPlaying, pending) {
+    function updatePlayStateUI(isPlaying: boolean, pending?: boolean) {
         ui.btnPlay.setAttribute('aria-busy', String(!!pending));
         if (isPlaying || pending) {
             ui.status.textContent = '';
@@ -271,7 +285,7 @@ const widgetId =
         }
     }
 
-    function updateModeUI(playMode) {
+    function updateModeUI(playMode: number) {
         var primaryColor = 'text-(--primary)';
         if (playMode === 0) {
             ui.btnRepeat.className = 'p-2 active:scale-95 transition-colors text-neutral-300 dark:text-neutral-600 hover:text-[var(--primary)]';
@@ -291,7 +305,7 @@ const widgetId =
         }
     }
 
-    function updateVolumeUI(volume, isMuted) {
+    function updateVolumeUI(volume: number, isMuted: boolean) {
         var pct = isMuted ? 0 : volume * 100;
         ui.volBar.style.width = pct + '%';
         ui.volContainer.setAttribute('aria-valuenow', Math.round(pct).toString());
@@ -304,7 +318,7 @@ const widgetId =
         }
     }
 
-    function updateTrackUI(track) {
+    function updateTrackUI(track: PlayerState['track']) {
         if (!track) return;
         ui.status.textContent = '';
         ui.title.innerText = track.name;
@@ -336,14 +350,14 @@ const widgetId =
         ui.totalTime.innerText = '0:00';
     }
 
-    function renderPlaylist(playlist, currentIndex) {
+    function renderPlaylist(playlist: PlayerState['playlist'], currentIndex: number) {
         ui.playlistContainer.innerHTML = '';
         playlist.forEach(function (track, idx) {
-            var clone = ui.itemTemplate.content.cloneNode(true);
-            var itemEl = clone.querySelector('.playlist-item');
-            var img = clone.querySelector('.item-cover');
-            var title = clone.querySelector('.item-title');
-            var artist = clone.querySelector('.item-artist');
+            var clone = ui.itemTemplate.content.cloneNode(true) as DocumentFragment;
+            var itemEl = clone.querySelector<HTMLElement>('.playlist-item')!;
+            var img = clone.querySelector<HTMLImageElement>('.item-cover')!;
+            var title = clone.querySelector<HTMLElement>('.item-title')!;
+            var artist = clone.querySelector<HTMLElement>('.item-artist')!;
 
             if (track.pic) {
                 img.onerror = function () { img.remove(); };
@@ -354,7 +368,7 @@ const widgetId =
             title.innerText = track.name;
             artist.innerText = track.artist;
 
-            itemEl.dataset.index = idx;
+            itemEl.dataset.index = String(idx);
             itemEl.setAttribute('role', 'option');
             itemEl.setAttribute('aria-label', track.name + ' - ' + track.artist);
             itemEl.onclick = function () {
@@ -365,12 +379,12 @@ const widgetId =
         updatePlaylistActiveUI(currentIndex);
     }
 
-    function updatePlaylistActiveUI(currentIndex) {
-        var items = ui.playlistContainer.querySelectorAll('.playlist-item');
+    function updatePlaylistActiveUI(currentIndex: number) {
+        var items = ui.playlistContainer.querySelectorAll<HTMLElement>('.playlist-item');
         items.forEach(function (el) {
-            var idx = parseInt(el.dataset.index);
-            var overlay = el.querySelector('.item-active-overlay');
-            var title = el.querySelector('.item-title');
+            var idx = Number.parseInt(el.dataset.index!, 10);
+            var overlay = el.querySelector('.item-active-overlay')!;
+            var title = el.querySelector('.item-title')!;
             if (idx === currentIndex) {
                 el.classList.add('bg-neutral-100', 'dark:bg-white/10');
                 el.setAttribute('aria-current', 'true');
@@ -387,7 +401,7 @@ const widgetId =
         });
     }
 
-    function renderLyricsUI(lyrics, status) {
+    function renderLyricsUI(lyrics: PlayerState['lyrics'], status: string) {
         local.currentLrcIndex = -1;
         ui.lrcContainer.innerHTML = '';
         if (status === 'loading') {
@@ -406,7 +420,7 @@ const widgetId =
             var lineEl = document.createElement('div');
             lineEl.className = 'lrc-line transition-all duration-300 text-sm text-neutral-400 py-1 cursor-pointer hover:text-(--primary)';
             lineEl.innerText = line.text;
-            lineEl.dataset.index = index;
+            lineEl.dataset.index = String(index);
             lineEl.setAttribute('role', 'option');
             lineEl.setAttribute('aria-label', line.text);
             lineEl.onclick = function () {
@@ -416,7 +430,7 @@ const widgetId =
         });
     }
 
-    function updateLrcHighlight(index) {
+    function updateLrcHighlight(index: number) {
         if (index === local.currentLrcIndex) return;
         local.currentLrcIndex = index;
 
@@ -433,7 +447,7 @@ const widgetId =
 
         // Auto-scroll unless user is scrolling
         if (index !== -1 && !local.isUserScrolling) {
-            var line = ui.lrcContainer.querySelector('.lrc-line[data-index="' + index + '"]');
+            var line = ui.lrcContainer.querySelector<HTMLElement>('.lrc-line[data-index="' + index + '"]');
             if (line) {
                 var containerHeight = ui.lrcContainer.clientHeight;
                 var lineOffset = line.offsetTop;
@@ -486,11 +500,11 @@ const widgetId =
     }
 
     // ── Event listeners (fm:* from manager) ──────────────────
-    var handlers = {};
+    const controller = new AbortController();
+    const { signal } = controller;
 
-    function on(name, fn) {
-        handlers[name] = fn;
-        window.addEventListener(name, fn);
+    function on(name: string, fn: (event: CustomEvent) => void) {
+        window.addEventListener(name, fn as EventListener, { signal });
     }
 
     on('fm:loading', function () { setLoading(true); });
@@ -564,25 +578,25 @@ const widgetId =
     });
 
     // ── Button click delegates ───────────────────────────────
-    ui.btnPlay.addEventListener('click', function () { mgr.togglePlay(); });
-    ui.btnNext.addEventListener('click', function () { mgr.playNext(); });
-    ui.btnPrev.addEventListener('click', function () { mgr.playPrev(); });
-    ui.btnRepeat.addEventListener('click', function () { mgr.cyclePlayMode(); });
-    ui.btnMute.addEventListener('click', function () { mgr.toggleMute(); });
+    ui.btnPlay.addEventListener('click', function () { mgr.togglePlay(); }, { signal });
+    ui.btnNext.addEventListener('click', function () { mgr.playNext(); }, { signal });
+    ui.btnPrev.addEventListener('click', function () { mgr.playPrev(); }, { signal });
+    ui.btnRepeat.addEventListener('click', function () { mgr.cyclePlayMode(); }, { signal });
+    ui.btnMute.addEventListener('click', function () { mgr.toggleMute(); }, { signal });
 
     ui.volContainer.addEventListener('click', function (e) {
         var rect = ui.volContainer.getBoundingClientRect();
         var x = e.clientX - rect.left;
         var val = Math.max(0, Math.min(1, x / rect.width));
         mgr.setVolume(val);
-    });
+    }, { signal });
 
     ui.progressContainer.addEventListener('click', function (e) {
         var rect = ui.progressContainer.getBoundingClientRect();
         var clickX = e.clientX - rect.left;
         var percent = Math.min(Math.max(clickX / rect.width, 0), 1);
         mgr.seek(percent);
-    });
+    }, { signal });
 
     // ── Drawer logic (local state) ───────────────────────────
     ui.btnLrc.addEventListener('click', function () {
@@ -611,7 +625,7 @@ const widgetId =
             ui.iconLrcOn.classList.remove('hidden');
             ui.iconLrcOff.classList.add('hidden');
         }
-    });
+    }, { signal });
 
     ui.btnDrawer.addEventListener('click', function () {
         var isOpen = ui.playlistDrawer.style.gridTemplateRows === '1fr';
@@ -635,17 +649,17 @@ const widgetId =
             ui.btnDrawer.classList.remove('text-neutral-400');
             ui.btnDrawer.classList.add('text-(--primary)');
         }
-    });
+    }, { signal });
 
     // ── Lyrics user scroll detection ─────────────────────────
     function resetScrollTimeout() {
         clearTimeout(local.scrollTimeout);
-        local.scrollTimeout = setTimeout(function () {
+        local.scrollTimeout = window.setTimeout(function () {
             local.isUserScrolling = false;
             // Snap back to current lyric
             var s = mgr.getState();
             if (s.currentLrcIndex >= 0) {
-                var line = ui.lrcContainer.querySelector('.lrc-line[data-index="' + s.currentLrcIndex + '"]');
+                var line = ui.lrcContainer.querySelector<HTMLElement>('.lrc-line[data-index="' + s.currentLrcIndex + '"]');
                 if (line) {
                     var containerHeight = ui.lrcContainer.clientHeight;
                     var lineOffset = line.offsetTop;
@@ -660,40 +674,19 @@ const widgetId =
     ui.lrcContainer.addEventListener('wheel', function () {
         local.isUserScrolling = true;
         resetScrollTimeout();
-    });
+    }, { signal });
     ui.lrcContainer.addEventListener('touchstart', function () {
         local.isUserScrolling = true;
         resetScrollTimeout();
-    });
+    }, { signal });
 
     // ── Cover image events ───────────────────────────────────
     ui.cover.addEventListener('load', function () {
         ui.cover.classList.remove('opacity-0');
-    });
+    }, { signal });
     ui.cover.addEventListener('error', function () {
         ui.cover.classList.add('opacity-0');
-    });
-
-    // ── Cleanup on DOM removal ───────────────────────────────
-    var observer = new MutationObserver(function (mutations) {
-        for (var i = 0; i < mutations.length; i++) {
-            var removed = mutations[i].removedNodes;
-            for (var j = 0; j < removed.length; j++) {
-                if (removed[j] === widget || (removed[j].contains && removed[j].contains(widget))) {
-                    // Widget removed from DOM – clean up event listeners
-                    Object.keys(handlers).forEach(function (name) {
-                        window.removeEventListener(name, handlers[name]);
-                    });
-                    observer.disconnect();
-                    clearTimeout(local.scrollTimeout);
-                    return;
-                }
-            }
-        }
-    });
-    if (widget.parentNode) {
-        observer.observe(widget.parentNode, { childList: true });
-    }
+    }, { signal });
 
     // ── Init: either sync existing state or trigger init ─────
     var currentState = mgr.getState();
@@ -705,7 +698,11 @@ const widgetId =
         setLoading(true);
         mgr.init();
     }
-})();
+    return () => {
+        controller.abort();
+        window.clearTimeout(local.scrollTimeout);
+    };
+}
 </script>
 
 <style>

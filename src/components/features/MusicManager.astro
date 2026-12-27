@@ -158,11 +158,28 @@ const managerConfigStr = JSON.stringify({
         }).filter(Boolean);
     }
 
-    async function fetchMetingPlaylist(server, type, id) {
+    // 仅在本页会话内复用列表和进行中的请求，不持久化音频地址。
+    const lists = new Map();
+    async function fetchMetingPlaylist(server, type, id, timeout = 10000) {
+        const key = JSON.stringify([server, type, id]);
+        const cached = lists.get(key);
+        if (cached && cached.expires > Date.now()) return cached.request;
+
+        const request = requestMetingPlaylist(server, type, id, timeout);
+        lists.set(key, { request, expires: Date.now() + 5 * 60 * 1000 });
+        try {
+            return await request;
+        } catch (error) {
+            lists.delete(key);
+            throw error;
+        }
+    }
+
+    async function requestMetingPlaylist(server, type, id, timeout) {
         var urls = buildMetingUrls(server, type, id);
         for (var i = 0; i < urls.length; i++) {
             try {
-                var res = await fetch(urls[i], { signal: AbortSignal.timeout(10000) });
+                var res = await fetch(urls[i], { signal: AbortSignal.timeout(timeout) });
                 if (!res.ok) throw new Error('HTTP ' + res.status);
                 var data = await res.json();
                 if (Array.isArray(data)) {
@@ -461,12 +478,19 @@ const managerConfigStr = JSON.stringify({
     // ── Playlist switching ──────────────────────────────────
     var playlistRequest = 0;
     async function getTracks(pl) {
+        let tracks;
         try {
-            return await fetchMetingPlaylist(pl.server, pl.type, pl.id_meting);
+            // 已有备用曲目时，慢速接口无需等满通用超时。
+            tracks = await fetchMetingPlaylist(pl.server, pl.type, pl.id_meting,
+                pl.fallbackTracks?.length ? 3000 : 10000);
         } catch (error) {
             if (!pl.fallbackTracks?.length) throw error;
-            return pl.fallbackTracks;
+            tracks = pl.fallbackTracks;
         }
+        // 专辑共用同一张封面，混合歌单保留各自的曲目图。
+        return pl.type === 'album' && pl.cover
+            ? tracks.map(track => ({ ...track, pic: pl.cover }))
+            : tracks;
     }
 
     async function switchPlaylist(playlistId) {

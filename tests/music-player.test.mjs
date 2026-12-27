@@ -17,7 +17,13 @@ const track = {
 };
 const list = () => Response.json([track]);
 
-function player({ fetch = list, play = async () => {}, fallbackTracks } = {}) {
+function player({
+	fetch = list,
+	play = async () => {},
+	fallbackTracks,
+	cover,
+	now = Date.now,
+} = {}) {
 	const window = new EventTarget();
 	const attempts = [];
 	const audio = Object.assign(new EventTarget(), {
@@ -37,12 +43,13 @@ function player({ fetch = list, play = async () => {}, fallbackTracks } = {}) {
 			audioApis: ["https://first.test/:id", "https://second.test/:id"],
 		},
 		playlists: [
-			{ id: "album", type: "album", id_meting: "1", fallbackTracks },
-			{ id: "other", type: "playlist", id_meting: "2" },
+			{ id: "album", type: "album", id_meting: "1", fallbackTracks, cover },
+			{ id: "other", type: "playlist", id_meting: "2", server: "netease" },
 		],
 	};
 	runInNewContext(script, {
 		window,
+		Date: { now },
 		document: { createElement: () => audio, body: { appendChild() {} } },
 		managerConfigStr: JSON.stringify(config),
 		localStorage: { getItem: () => null },
@@ -158,4 +165,43 @@ test("a slow initial album cannot replace a manual selection", async () => {
 	await init;
 	assert.equal(manager.getState().currentPlaylistId, "other");
 	assert.equal(manager.getState().isPlaying, true);
+});
+
+test("cover lookup shares the list request, and switching reuses it for five minutes", async () => {
+	let clock = 0;
+	const requests = [];
+	const { manager } = player({
+		now: () => clock,
+		cover: "/album.webp",
+		fetch: (url) => {
+			requests.push(url);
+			return Response.json([{ ...track, pic: "/track.webp" }]);
+		},
+	});
+	await manager.init();
+	assert.equal(manager.getState().track.pic, "/album.webp");
+	const lookup = manager.fetchCover("netease", "playlist", "2");
+	await manager.switchPlaylist("other");
+	assert.equal(await lookup, "/track.webp");
+	assert.equal(manager.getState().track.pic, "/track.webp");
+	await manager.switchPlaylist("album");
+	assert.equal(requests.length, 2);
+	clock += 5 * 60 * 1000;
+	await manager.switchPlaylist("other");
+	assert.equal(requests.length, 3);
+});
+
+test("a failed list request never caches the local fallback", async () => {
+	let attempts = 0;
+	const { manager } = player({
+		fallbackTracks: [{ ...track, name: "Fallback" }],
+		fetch: () =>
+			++attempts === 1 ? new Response(null, { status: 503 }) : list(),
+	});
+	await manager.init();
+	assert.equal(manager.getState().track.name, "Fallback");
+	await manager.switchPlaylist("other");
+	await manager.switchPlaylist("album");
+	assert.equal(manager.getState().track.name, "Default");
+	assert.equal(attempts, 3);
 });

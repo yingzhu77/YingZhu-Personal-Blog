@@ -113,7 +113,7 @@ function switchTo(pl: PlaylistCardData) {
 }
 
 function coverSrc(pl: PlaylistCardData): string {
-	return covers[pl.id] ?? pl.cover;
+	return covers[pl.id] === "" ? "" : pl.cover || covers[pl.id];
 }
 
 function handleKeydown(e: KeyboardEvent, pl: PlaylistCardData) {
